@@ -1,0 +1,61 @@
+name: rockscart
+description: "RocksCart – fresh vegetables, fruits, pulses, oils and rice delivered to your doorstep."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.6.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  provider: ^6.1.2
+  shared_preferences: ^2.3.2
+  video_player: ^2.9.2
+  intl: ^0.20.0
+  share_plus: ^10.1.0
+  http: ^1.7.0
+  flutter_secure_storage: ^10.3.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.1
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  image_path: "assets/launcher/rockscart-app-logo.png"
+  adaptive_icon_background: "#FAFAF2"
+  adaptive_icon_foreground: "assets/launcher/rockscart-app-logo-foreground.png"
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/brand/
+    - assets/data/
+    - assets/products/
+    - assets/categories/
+    - assets/banners/
+  fonts:
+    - family: Montserrat
+      fonts:
+        - asset: assets/fonts/Montserrat-Regular.ttf
+        - asset: assets/fonts/Montserrat-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Montserrat-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Montserrat-ExtraBold.ttf
+          weight: 800
+    - family: NunitoSans
+      fonts:
+        - asset: assets/fonts/NunitoSans-Regular.ttf
+        - asset: assets/fonts/NunitoSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/NunitoSans-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/NunitoSans-ExtraBold.ttf
+          weight: 800

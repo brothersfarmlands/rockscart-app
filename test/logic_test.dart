@@ -1,0 +1,278 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rockscart/api.dart';
+import 'package:rockscart/catalogue.dart';
+import 'package:rockscart/chatbot.dart';
+import 'package:rockscart/models.dart';
+import 'package:rockscart/pricing.dart';
+import 'package:rockscart/store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_backend.dart';
+
+Order _order({required DateTime date, OrderStatus status = OrderStatus.placed, DateTime? until}) => Order(
+      id: 'o1', number: 'RC1', date: date, items: const [OrderItem(productId: 'tomato', variantIndex: 0, qty: 1, price: 4500)],
+      subtotal: 4500, delivery: 2500, discount: 0, total: 7000, status: status, address: 'Home', payment: 'Cash on Delivery',
+      addItemsUntil: until,
+    );
+
+/// A signed-in store on a fresh fake backend.
+Future<(Store, FakeBackend)> _signedIn({bool withAddress = true}) async {
+  final backend = FakeBackend()..signedIn = true;
+  if (withAddress) backend.addAddress();
+  final store = backend.store();
+  expect(await store.restoreSession(), isTrue);
+  return (store, backend);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(loadCatalogueFixtures);
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  group('pricing (paise, rules from GET /config and /coupons)', () {
+    test('delivery is ₹25 below ₹199 and free from ₹199', () {
+      expect(deliveryFee(19800), 2500);
+      expect(deliveryFee(19900), 0);
+      expect(deliveryFee(0), 0);
+    });
+
+    test('coupons follow their minimum order and caps', () {
+      expect(couponDiscount(findCoupon('fresh50'), 29800), 0);
+      expect(couponDiscount(findCoupon('FRESH50'), 29900), 5000);
+      expect(couponDiscount(findCoupon('ROCKS10'), 20000), 2000);
+      expect(couponDiscount(findCoupon('ROCKS10'), 200000), 7500);
+      expect(couponDiscount(findCoupon('FIRST100'), 49900), 10000);
+      expect(findCoupon('FIRST100')!.firstOrderOnly, isTrue);
+      expect(findCoupon('NOPE'), isNull);
+    });
+
+    test('bill totals', () {
+      final bill = computeBill(const [BillLine(price: 4000, mrp: 5000, qty: 2)]);
+      expect(bill.subtotal, 8000);
+      expect(bill.productSavings, 2000);
+      expect(bill.delivery, 2500);
+      expect(bill.total, 10500);
+      expect(computeBill(const [BillLine(price: 4000, mrp: 5000, qty: 2)], freeDelivery: true).total, 8000);
+    });
+
+    test('items can be added for 30 minutes after ordering, or until the server says', () {
+      final placed = DateTime(2026, 1, 1, 10);
+      expect(canAddItems(_order(date: placed), placed.add(const Duration(minutes: 29))), isTrue);
+      expect(canAddItems(_order(date: placed), placed.add(const Duration(minutes: 30))), isFalse);
+      expect(canAddItems(_order(date: placed, status: OrderStatus.delivered), placed.add(const Duration(minutes: 5))), isFalse);
+      expect(canAddItems(_order(date: placed, status: OrderStatus.cancelled), placed.add(const Duration(minutes: 5))), isFalse);
+      final until = placed.add(const Duration(minutes: 10));
+      expect(canAddItems(_order(date: placed, until: until), placed.add(const Duration(minutes: 11))), isFalse);
+    });
+
+    test('rupee format uses Indian grouping and shows paise only when needed', () {
+      expect(formatINR(12500000), '₹1,25,000');
+      expect(formatINR(3800), '₹38');
+      expect(formatINR(1250), '₹12.50');
+    });
+  });
+
+  group('catalogue (built from API responses)', () {
+    test('four categories with products', () {
+      expect(Catalogue.categories.map((c) => c.slug), ['vegetables', 'fruits', 'pulses', 'rice']);
+      for (final c in Catalogue.categories) {
+        expect(Catalogue.byCategory(c.slug), isNotEmpty);
+      }
+    });
+
+    test('products keep the slug as id, the server id, and variant ids in paise', () {
+      final t = Catalogue.product('tomato')!;
+      expect(t.uuid, isNotEmpty);
+      expect(Catalogue.productByUuid(t.uuid), same(t));
+      expect(t.variants.map((v) => v.price), [1100, 2000, 3800]);
+      expect(t.variants.every((v) => v.id.isNotEmpty), isTrue);
+      expect(Catalogue.variantIndex('tomato', t.variants[2].id), 2);
+      expect(Catalogue.variantIndex('tomato', 'nope'), -1);
+    });
+
+    test('every product sits in exactly one sub-category of its own category', () {
+      for (final p in Catalogue.products) {
+        final homes = Catalogue.subcategories.where((s) => s.productIds.contains(p.id)).toList();
+        expect(homes.length, 1, reason: p.id);
+        expect(homes.single.category, p.category, reason: p.id);
+      }
+    });
+
+    test('search works in English and Hindi', () {
+      expect(Catalogue.search('tomato').take(2).map((p) => p.id), containsAll(['tomato', 'hybridtomato']));
+      expect(Catalogue.search('pyaz').map((p) => p.id), contains('onion'));
+      expect(Catalogue.search('TAMATAR').map((p) => p.id), contains('tomato'));
+      expect(Catalogue.search('zzzz'), isEmpty);
+      expect(Catalogue.search('  '), isEmpty);
+    });
+
+    test('other types of the same item', () {
+      final v = Catalogue.varieties('tomato');
+      expect(v.name, 'Tomato');
+      expect(v.products.map((p) => p.id), ['hybridtomato']);
+      expect(Catalogue.varieties('banana').products, isEmpty);
+    });
+
+    test('media URLs on localhost point at the API host', () {
+      final api = Api(baseUrl: 'http://10.0.2.2:4000', tokens: MemoryTokenStore());
+      expect(api.media('http://localhost:4000/media/a.webp'), 'http://10.0.2.2:4000/media/a.webp');
+      expect(api.media('https://cdn.example.com/a.webp'), 'https://cdn.example.com/a.webp');
+      expect(api.media(null), '');
+    });
+  });
+
+  group('chat assistant', () {
+    test('asks the server and maps its links to screens', () async {
+      final (store, _) = await _signedIn();
+      final r = await askBot(store.api, 'Delivery charges', orders: const []);
+      expect(r.text, contains('₹199'));
+      expect(r.links.single.route, '/deals');
+    });
+
+    test('answers on its own when the server is unreachable', () async {
+      final backend = FakeBackend()..offline = true;
+      final r = await askBot(backend.store().api, 'Delivery charges', orders: const []);
+      expect(r.text, allOf(contains('₹199'), contains('₹25')));
+    });
+
+    test('offline answers: orders, coupons, products and fallback', () {
+      final active = _order(date: DateTime.now(), status: OrderStatus.outForDelivery);
+      final r = botReply('Where is my order?', orders: [active]);
+      expect(r.text, contains('RC1'));
+      expect(r.links.first.route, '/track/o1');
+      expect(botReply('track my order', orders: const []).text, contains('no orders yet'));
+      expect(botReply('Offers & coupons', orders: const []).text, allOf(contains('FRESH50'), contains('ROCKS10'), contains('FIRST100')));
+      expect(botReply('do you have tomato', orders: const []).products.map((p) => p.id), contains('tomato'));
+      expect(botReply('pyaz ka price', orders: const []).products.map((p) => p.id), contains('onion'));
+      expect(botReply('xyzzy qwerty', orders: const []).links.single.route, '/help');
+    });
+  });
+
+  group('store', () {
+    test('sign in with an OTP loads the account', () async {
+      final backend = FakeBackend()..addAddress();
+      final store = backend.store();
+      expect(await store.restoreSession(), isFalse);
+      expect(await store.requestOtp('98765 43210'), '1234');
+      await expectLater(store.verifyOtp('9876543210', '0000'), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'otp_invalid')));
+      await store.verifyOtp('9876543210', '1234', whatsappOptIn: true);
+      expect(store.user?.phone, '98765 43210');
+      expect(store.user?.name, 'Asha Verma');
+      expect(store.addresses, hasLength(1));
+      expect(store.pref('whatsapp'), isTrue);
+    });
+
+    test('cart, coupon and a normal order are priced by the server', () async {
+      final (s, backend) = await _signedIn();
+      s.setQty('tomato', 2, 2); // 2 × ₹38
+      expect(s.bill.subtotal, 7600);
+      expect(s.bill.delivery, 2500);
+      s.setQty('mango', 0, 1); // + ₹249
+      expect(await s.checkCoupon('FRESH50'), isNull);
+      s.applyCoupon('FRESH50');
+      expect(s.bill.subtotal, 32500);
+      expect(s.bill.delivery, 0);
+      expect(s.bill.discount, 5000);
+      final id = await s.placeOrder('cod');
+      final o = s.order(id)!;
+      expect(o.total, 27500);
+      expect(o.number, startsWith('RC'));
+      expect(o.items.first.name, isNotEmpty);
+      expect(backend.orders.single['bill']['couponCode'], 'FRESH50');
+      expect(s.cart, isEmpty);
+      expect(s.couponCode, isNull);
+    });
+
+    test('first-order coupons are refused once there is an order', () async {
+      final (s, backend) = await _signedIn();
+      backend.addOrder(status: 'delivered', placedAt: DateTime.now().subtract(const Duration(days: 3)));
+      s.setQty('everydaybasmati', 1, 1); // ₹425
+      s.setQty('mango', 0, 1);
+      expect(await s.checkCoupon('FIRST100'), contains('first order'));
+    });
+
+    test('adding items to a fresh order: no delivery fee, no coupon, same order', () async {
+      final (s, _) = await _signedIn();
+      s.setQty('tomato', 0, 1);
+      final id = await s.placeOrder('cod');
+      final first = s.order(id)!;
+      s.startAddItems(id);
+      s.setQty('onion', 0, 1);
+      expect(s.addOnOrder?.id, id);
+      expect(s.bill.delivery, 0);
+      final add = s.bill.total;
+      final count = s.orders.length;
+      expect(await s.placeOrder('cod'), id);
+      expect(s.orders.length, count);
+      expect(s.order(id)!.total, first.total + add);
+      expect(s.order(id)!.items.length, 2);
+      expect(s.order(id)!.items.last.addedLater, isTrue);
+      expect(s.addToOrderId, isNull);
+    });
+
+    test('old orders cannot take added items', () async {
+      final (s, backend) = await _signedIn();
+      final old = backend.addOrder(status: 'delivered', placedAt: DateTime.now().subtract(const Duration(days: 2)));
+      await s.loadOrders();
+      s.startAddItems(old['id'] as String);
+      s.setQty('tomato', 0, 1);
+      expect(s.addOnOrder, isNull);
+      expect(s.bill.delivery, 2500);
+    });
+
+    test('the cart is limited by stock', () async {
+      final (s, _) = await _signedIn();
+      final limit = s.maxQty('tomato', 0);
+      expect(limit, greaterThan(0));
+      s.setQty('tomato', 0, limit + 5);
+      expect(s.getQty('tomato', 0), limit);
+    });
+
+    test('wishlist, preferences and theme are saved on the server', () async {
+      final (s, backend) = await _signedIn();
+      await s.toggleWishlist('tomato');
+      expect(backend.wishlist, [Catalogue.product('tomato')!.uuid]);
+      await s.setPref('promotions', false);
+      expect(backend.prefs['promotions'], isFalse);
+      s.setTheme(ThemeMode.dark);
+      await Future<void>.delayed(Duration.zero);
+      expect(backend.prefs['theme'], 'dark');
+      await s.toggleWishlist('tomato');
+      expect(backend.wishlist, isEmpty);
+    });
+
+    test('cart and theme survive a restart; the session comes back', () async {
+      final backend = FakeBackend()..signedIn = true;
+      final s = backend.store();
+      await s.restoreSession();
+      s.setQty('tomato', 1, 2);
+      s.setTheme(ThemeMode.dark);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      final again = backend.store();
+      await again.hydrate();
+      expect(again.themeMode, ThemeMode.dark);
+      expect(again.getQty('tomato', 1), 2);
+      expect(await again.restoreSession(), isTrue);
+    });
+
+    test('addresses keep exactly one default', () async {
+      final (s, _) = await _signedIn();
+      final saved = await s.saveAddress(const Address(
+          id: '', label: 'Other', name: 'A', mobile: '98765 43210', house: '1', street: 'S', landmark: '', city: 'C', state: 'D', pincode: '110001', isDefault: true));
+      expect(s.addresses.where((a) => a.isDefault).single.id, saved.id);
+      expect(await s.deleteAddress(saved.id), isTrue);
+      expect(s.addresses.single.isDefault, isTrue);
+    });
+
+    test('logout clears the account but keeps nothing of it on the phone', () async {
+      final (s, backend) = await _signedIn();
+      await s.logout();
+      expect(s.user, isNull);
+      expect(s.addresses, isEmpty);
+      expect(backend.signedIn, isFalse);
+      expect(s.api.hasSession, isFalse);
+    });
+  });
+}
