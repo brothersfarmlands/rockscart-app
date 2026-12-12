@@ -168,9 +168,9 @@ class _OtpScreenState extends State<OtpScreen> {
           ),
         ]),
         const SizedBox(height: 12),
-        if (_error != null)
-          Text(_error!, textAlign: TextAlign.center, style: sans(13, weight: FontWeight.w600, color: c.destructive))
-        else if (_devCode != null)
+        if (_error != null) Text(_error!, textAlign: TextAlign.center, style: sans(13, weight: FontWeight.w600, color: c.destructive)),
+        // Keep showing the development code after a wrong try, so the customer can type it again.
+        if (_devCode != null)
           Text('Development build: your code is $_devCode', textAlign: TextAlign.center, style: sans(12, color: c.mutedForeground)),
         const SizedBox(height: 24),
         Wrap(alignment: WrapAlignment.center, children: [
