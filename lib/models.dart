@@ -441,6 +441,15 @@ class AppUser {
   final String id, name, phone;
   final String? email;
 
+  /// Accounts made with Google have no mobile number until the customer adds one.
+  bool get needsPhone => phone.isEmpty;
+
+  /// Share of the profile filled in: name, email and mobile number count a third each.
+  int get completionPercent {
+    final done = [name.trim().isNotEmpty, (email ?? '').trim().isNotEmpty, phone.isNotEmpty].where((x) => x).length;
+    return (done * 100) ~/ 3;
+  }
+
   AppUser copyWith({String? name, String? phone, String? email}) =>
       AppUser(id: id, name: name ?? this.name, phone: phone ?? this.phone, email: email ?? this.email);
 

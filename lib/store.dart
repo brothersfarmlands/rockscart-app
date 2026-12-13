@@ -153,6 +153,16 @@ class Store extends ChangeNotifier {
     await refreshAccount();
   }
 
+  /// Adds a mobile number to the signed-in account with the SMS code from [requestOtp].
+  Future<void> addPhone(String phone, String code) async {
+    final r = await api.put('/me/phone', {'phone': localMobile(phone), 'code': code});
+    user = AppUser.fromJson((r as Map).cast<String, dynamic>());
+    notifyListeners();
+  }
+
+  /// The "add your mobile number" reminder shows once each time the app is opened.
+  bool phonePromptShown = false;
+
   /// Fetches everything that belongs to the signed-in account.
   Future<void> refreshAccount() async {
     final r = await Future.wait([

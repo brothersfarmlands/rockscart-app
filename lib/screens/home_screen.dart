@@ -8,6 +8,7 @@ import '../store.dart';
 import '../theme.dart';
 import '../widgets/banner_carousel.dart';
 import '../widgets/common.dart';
+import '../widgets/phone_prompt.dart';
 import '../widgets/product_widgets.dart';
 import '../widgets/shop_widgets.dart';
 
@@ -70,6 +71,8 @@ class HomeScreen extends StatelessWidget {
       ),
       body: ListView(padding: const EdgeInsets.only(top: 8, bottom: RcPage.cartBarSpace), children: [
         if (user != null) ...[
+          const PhoneReminder(),
+          if (user.needsPhone) ...[const ProfileCompletionCard(), const SizedBox(height: 16)],
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text.rich(

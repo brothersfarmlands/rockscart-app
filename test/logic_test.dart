@@ -288,4 +288,15 @@ void main() {
       expect(Order.fromJson(order('cancelled', [{'method': 'card', 'status': 'pending', 'forAddedItems': false}])).awaitingOnlinePayment, isFalse);
     });
   });
+
+  group('profile completion', () {
+    test('a Google account without a mobile number is 66% complete and needs a phone', () {
+      final g = AppUser.fromJson({'id': 'a', 'name': 'Asha', 'email': 'asha@example.com', 'phone': null});
+      expect(g.needsPhone, isTrue);
+      expect(g.completionPercent, 66);
+      final done = g.copyWith(phone: '98111 44455');
+      expect(done.needsPhone, isFalse);
+      expect(done.completionPercent, 100);
+    });
+  });
 }

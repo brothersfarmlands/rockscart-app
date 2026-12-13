@@ -7,6 +7,7 @@ import '../router.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/phone_prompt.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -124,6 +125,7 @@ class ProfileScreen extends StatelessWidget {
           ),
         ]),
         const SizedBox(height: 64),
+        if (user != null && user.needsPhone) ...[const ProfileCompletionCard(), const SizedBox(height: 16)],
         group('Shopping', [
           InfoRow(
             icon: Icons.inventory_2_outlined,
