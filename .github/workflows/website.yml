@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [feat/google-signin, main]
+    paths-ignore: ['android/**', 'ios/**', '.github/workflows/android-apk.yml', '**.md']
 
 permissions:
   contents: read

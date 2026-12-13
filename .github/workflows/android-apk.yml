@@ -8,6 +8,7 @@ on:
         default: https://rockscart-api.onrender.com
   push:
     branches: [feat/google-signin, main]
+    paths-ignore: ['.github/workflows/website.yml', 'web/**', '**.md']
 
 jobs:
   apk:
@@ -31,7 +32,14 @@ jobs:
         run: if [ -n "$KEY" ]; then echo "$KEY" | base64 -d > android/app/staging.keystore; fi
       - run: flutter pub get
       - run: flutter test
-      - run: flutter build apk --release --dart-define=API_URL=${{ inputs.api_url || 'https://rockscart-api.onrender.com' }}
+      # Gradle downloads sometimes fail for a moment, so try the build up to three times.
+      - name: Build APK
+        run: |
+          for try in 1 2 3; do
+            flutter build apk --release --dart-define=API_URL=${{ inputs.api_url || 'https://rockscart-api.onrender.com' }} && exit 0
+            echo "Build attempt $try failed; retrying in 20 seconds"; sleep 20
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: rockscart-apk
