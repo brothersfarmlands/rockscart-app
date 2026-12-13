@@ -43,3 +43,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Staging signing key: kept out of git, given to CI as a secret
+android/app/staging.keystore

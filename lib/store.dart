@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'catalogue.dart';
+import 'google_auth.dart';
 import 'models.dart';
 import 'payments.dart';
 import 'pricing.dart';
@@ -137,6 +138,15 @@ class Store extends ChangeNotifier {
 
   Future<void> verifyOtp(String phone, String code, {bool whatsappOptIn = false}) async {
     final r = await api.post('/auth/otp/verify', {'phone': localMobile(phone), 'code': code, 'whatsappOptIn': whatsappOptIn});
+    await api.setSession((r as Map).cast<String, dynamic>());
+    user = AppUser.fromJson((r['profile'] as Map).cast<String, dynamic>());
+    notifyListeners();
+    await refreshAccount();
+  }
+
+  /// Signs in with a Firebase ID token (Google sign-in). Same session as the SMS code login.
+  Future<void> firebaseSignIn(String idToken, {bool whatsappOptIn = false}) async {
+    final r = await api.post('/auth/firebase', {'idToken': idToken, 'whatsappOptIn': whatsappOptIn});
     await api.setSession((r as Map).cast<String, dynamic>());
     user = AppUser.fromJson((r['profile'] as Map).cast<String, dynamic>());
     notifyListeners();
@@ -605,6 +615,7 @@ class Store extends ChangeNotifier {
       // Signing out on the phone matters more than telling the server.
     }
     await api.clearSession();
+    await GoogleAuth.signOut();
     _clearAccount();
   }
 

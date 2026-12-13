@@ -1,0 +1,35 @@
+name: Android test APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: API address the app talks to
+        default: https://rockscart-api.onrender.com
+  push:
+    branches: [feat/google-signin, main]
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Staging signing key
+        env:
+          KEY: ${{ secrets.STAGING_KEYSTORE_B64 }}
+        run: if [ -n "$KEY" ]; then echo "$KEY" | base64 -d > android/app/staging.keystore; fi
+      - run: flutter pub get
+      - run: flutter test
+      - run: flutter build apk --release --dart-define=API_URL=${{ inputs.api_url || 'https://rockscart-api.onrender.com' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rockscart-apk
+          path: build/app/outputs/flutter-apk/app-release.apk

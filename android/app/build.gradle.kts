@@ -25,11 +25,24 @@ android {
         versionName = flutter.versionName
     }
 
+    // Staging key (android/app/staging.keystore, or the STAGING_KEYSTORE_B64 GitHub secret) so every build has the same SHA-1 that Firebase (Google sign-in) knows.
+    // Not for the Play Store: make a private upload key before publishing.
+    val stagingKey = file("staging.keystore")
+    signingConfigs {
+        create("staging") {
+            storeFile = file("staging.keystore")
+            storePassword = "android"
+            keyAlias = "staging"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
+        debug {
+            if (stagingKey.exists()) signingConfig = signingConfigs.getByName("staging")
+        }
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (stagingKey.exists()) "staging" else "debug")
         }
     }
 }

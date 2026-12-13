@@ -82,7 +82,7 @@ class ProfileScreen extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(user == null ? 'Guest user' : (user.name.isEmpty ? 'Add your name' : user.name), maxLines: 1, overflow: TextOverflow.ellipsis, style: display(20, color: c.onPrimary)),
-                  Text(user != null ? '+91 ${user.phone}' : 'Log in to sync your orders', style: sans(14, color: c.onPrimary.withValues(alpha: 0.85))),
+                  Text(user == null ? 'Log in to sync your orders' : user.phone.isNotEmpty ? '+91 ${user.phone}' : (user.email ?? ''), style: sans(14, color: c.onPrimary.withValues(alpha: 0.85))),
                   if (user?.email != null && user!.email!.isNotEmpty)
                     Text(user.email!, maxLines: 1, overflow: TextOverflow.ellipsis, style: sans(12, color: c.onPrimary.withValues(alpha: 0.7))),
                 ]),

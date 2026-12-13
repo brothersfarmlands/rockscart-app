@@ -127,7 +127,7 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
             child: InfoRow(
               icon: Icons.phone_outlined,
               title: 'Change mobile number',
-              text: user != null ? '+91 ${user.phone}' : '—',
+              text: user != null && user.phone.isNotEmpty ? '+91 ${user.phone}' : '—',
               trailing: chevron,
               onTap: user == null ? null : _changePhone,
             ),

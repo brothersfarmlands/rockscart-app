@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../api.dart';
 import '../app.dart';
+import '../google_auth.dart';
 import '../router.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -19,6 +20,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _phone = TextEditingController();
   bool _sending = false;
+  bool _google = false;
 
   bool get _valid => RegExp(r'^[6-9]\d{9}$').hasMatch(_phone.text);
 
@@ -47,6 +49,31 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _continueWithGoogle() async {
+    if (_google || _sending) return;
+    if (!GoogleAuth.available) {
+      toast('Google sign-in works in the Android app. Please use your mobile number here.');
+      return;
+    }
+    final store = context.read<Store>();
+    setState(() => _google = true);
+    try {
+      final idToken = await GoogleAuth.signIn();
+      if (idToken == null || !mounted) return;
+      await store.firebaseSignIn(idToken, whatsappOptIn: store.pref('whatsapp'));
+      if (!mounted) return;
+      final name = store.user?.name ?? '';
+      toast(name.isEmpty ? 'Welcome to RocksCart!' : 'Welcome, $name!');
+      context.restartAt('/home');
+    } on ApiException catch (e) {
+      if (mounted) toast(e.message);
+    } catch (_) {
+      if (mounted) toast('Google sign-in did not work. Please try again or use your mobile number.');
+    } finally {
+      if (mounted) setState(() => _google = false);
     }
   }
 
@@ -141,14 +168,14 @@ class _LoginScreenState extends State<LoginScreen> {
                         Semantics(
                           button: true,
                           child: GestureDetector(
-                            onTap: () => toast('Google sign-in is coming soon. Please use your mobile number.'),
+                            onTap: _continueWithGoogle,
                             child: Container(
                               height: 48,
                               decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF747775))),
                               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                                 const SizedBox(width: 18, height: 18, child: CustomPaint(painter: _GoogleG())),
                                 const SizedBox(width: 10),
-                                Text('Continue with Google', style: sans(14, weight: FontWeight.w600, color: const Color(0xFF1F1F1F))),
+                                Text(_google ? 'Signing in…' : 'Continue with Google', style: sans(14, weight: FontWeight.w600, color: const Color(0xFF1F1F1F))),
                               ]),
                             ),
                           ),
