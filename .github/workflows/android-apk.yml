@@ -5,7 +5,7 @@ on:
     inputs:
       api_url:
         description: API address the app talks to
-        default: https://rockscart-api.onrender.com
+        default: https://api.rockscart.com
   push:
     branches: [feat/google-signin, main]
     paths-ignore: ['.github/workflows/website.yml', 'web/**', '**.md']
@@ -36,7 +36,7 @@ jobs:
       - name: Build APK
         run: |
           for try in 1 2 3; do
-            flutter build apk --release --dart-define=API_URL=${{ inputs.api_url || 'https://rockscart-api.onrender.com' }} && exit 0
+            flutter build apk --release --dart-define=API_URL=${{ inputs.api_url || 'https://api.rockscart.com' }} && exit 0
             echo "Build attempt $try failed; retrying in 20 seconds"; sleep 20
           done
           exit 1
