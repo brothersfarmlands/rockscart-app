@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 
 import 'api.dart';
+import 'razorpay_web_stub.dart' if (dart.library.js_interop) 'razorpay_web.dart';
 
 /// Pays a placed order online through Razorpay Checkout (UPI, cards, netbanking).
 ///
@@ -14,14 +15,34 @@ class OnlinePayment {
   OnlinePayment(this.api);
   final Api api;
 
-  /// Razorpay's checkout runs on Android and iPhone only.
-  static bool get supported => !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+  /// Razorpay's checkout runs in the Android and iPhone apps and on the website.
+  static bool get supported => kIsWeb || defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
   /// Returns normally when the server confirmed the payment; throws [ApiException] otherwise
   /// (code `payment_cancelled` when the customer closed the payment screen).
   Future<void> pay(String orderId, {String? phone, String? email, String? name}) async {
-    if (!supported) throw ApiException(400, 'payment_unsupported', 'Online payment works in the Android and iPhone app.');
+    if (!supported) throw ApiException(400, 'payment_unsupported', 'Online payment is not available on this device.');
     final start = (await api.post('/payments/razorpay/orders/$orderId')) as Map;
+    final options = <String, Object?>{
+      'key': start['keyId'],
+      'order_id': start['razorpayOrderId'],
+      'amount': start['amountPaise'],
+      'currency': start['currency'] ?? 'INR',
+      'name': 'RocksCart',
+      'description': 'Order ${start['orderNumber'] ?? ''}',
+      'prefill': {if (phone != null) 'contact': phone, if (email != null) 'email': email, if (name != null) 'name': name},
+      'theme': {'color': '#2E7D32'},
+    };
+    if (kIsWeb) {
+      final r = await openRazorpayWeb(options);
+      if (r == null) throw ApiException(400, 'payment_cancelled', 'Payment cancelled. You can pay from the order page.');
+      await api.post('/payments/razorpay/orders/$orderId/verify', {
+        'razorpayOrderId': r['razorpay_order_id']!.isEmpty ? start['razorpayOrderId'] : r['razorpay_order_id'],
+        'razorpayPaymentId': r['razorpay_payment_id'],
+        'razorpaySignature': r['razorpay_signature'],
+      });
+      return;
+    }
     final done = Completer<PaymentSuccessResponse>();
     final rp = Razorpay();
     rp.on(Razorpay.EVENT_PAYMENT_SUCCESS, (PaymentSuccessResponse r) => done.isCompleted ? null : done.complete(r));
@@ -33,16 +54,7 @@ class OnlinePayment {
     });
     rp.on(Razorpay.EVENT_EXTERNAL_WALLET, (ExternalWalletResponse _) {});
     try {
-      rp.open({
-        'key': start['keyId'],
-        'order_id': start['razorpayOrderId'],
-        'amount': start['amountPaise'],
-        'currency': start['currency'] ?? 'INR',
-        'name': 'RocksCart',
-        'description': 'Order ${start['orderNumber'] ?? ''}',
-        'prefill': {if (phone != null) 'contact': phone, if (email != null) 'email': email, if (name != null) 'name': name},
-        'theme': {'color': '#2E7D32'},
-      });
+      rp.open(options);
       final r = await done.future;
       await api.post('/payments/razorpay/orders/$orderId/verify', {
         'razorpayOrderId': r.orderId ?? start['razorpayOrderId'],
