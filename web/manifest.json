@@ -1,11 +1,11 @@
 {
-    "name": "rockscart",
-    "short_name": "rockscart",
+    "name": "RocksCart",
+    "short_name": "RocksCart",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Order fresh groceries online.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
