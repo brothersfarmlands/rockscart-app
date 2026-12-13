@@ -9,6 +9,7 @@ import '../router.dart';
 import '../store.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'responsive.dart';
 
 class QuantityStepper extends StatelessWidget {
   const QuantityStepper({super.key, required this.value, required this.onChanged, this.large = false, this.max = 20, this.width});
@@ -282,11 +283,13 @@ class ProductRail extends StatelessWidget {
       );
 }
 
-/// Layout for two-column product grids: the card's height follows its width.
+/// Layout for product grids: two columns on phones, more on tablets and laptops.
+/// The card's height follows its width.
 SliverGridDelegate productGridDelegate(double availableWidth, {double spacing = 12, double rowSpacing = 16}) {
-  final cell = (availableWidth - spacing) / 2;
+  final cols = productColumns(availableWidth);
+  final cell = (availableWidth - spacing * (cols - 1)) / cols;
   return SliverGridDelegateWithFixedCrossAxisCount(
-    crossAxisCount: 2,
+    crossAxisCount: cols,
     crossAxisSpacing: spacing,
     mainAxisSpacing: rowSpacing,
     mainAxisExtent: cell + kProductCardInfoHeight,

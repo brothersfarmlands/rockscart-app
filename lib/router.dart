@@ -26,9 +26,13 @@ import 'screens/splash_screen.dart';
 import 'screens/track_screen.dart';
 import 'screens/wishlist_screen.dart';
 import 'widgets/common.dart';
+import 'widgets/responsive.dart';
 
 /// Screens reached from the bottom bar; they switch without a slide animation.
 const Set<String> tabRoutes = {'/home', '/categories', '/deals', '/orders', '/profile'};
+
+/// Screens that show many products and use the extra room on a laptop.
+const Set<String> _wideScreens = {'home', 'categories', 'category', 'deals', 'search', 'wishlist'};
 
 /// Every screen has a path, like the web reference: `/product/tomato`, `/category/fruits?sub=citrus`.
 Route<dynamic> onGenerateRoute(RouteSettings settings) {
@@ -37,7 +41,7 @@ Route<dynamic> onGenerateRoute(RouteSettings settings) {
   final first = seg.isEmpty ? '' : seg.first;
   final second = seg.length > 1 ? seg[1] : '';
 
-  final Widget page = switch (first) {
+  final Widget screen = switch (first) {
     '' => const SplashScreen(),
     'login' => const LoginScreen(),
     'otp' => OtpScreen(phone: uri.queryParameters['phone'] ?? '', devCode: uri.queryParameters['dev']),
@@ -65,6 +69,7 @@ Route<dynamic> onGenerateRoute(RouteSettings settings) {
     'chat' => const ChatScreen(),
     _ => const NotFoundScreen(),
   };
+  final page = ResponsivePage(maxWidth: _wideScreens.contains(first) ? kWideMaxWidth : kNarrowMaxWidth, child: screen);
 
   if (tabRoutes.contains('/$first') || first.isEmpty) {
     return PageRouteBuilder<void>(

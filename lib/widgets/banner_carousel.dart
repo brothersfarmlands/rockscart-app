@@ -209,8 +209,24 @@ class BannerCarousel extends StatefulWidget {
 
 class _BannerCarouselState extends State<BannerCarousel> {
   static const _loopStart = 1000;
-  late final PageController _pages;
+  late PageController _pages;
+  double _fraction = 1;
   int _page = 0;
+
+  /// One banner across a phone, two side by side on a tablet or laptop, so photos keep their shape.
+  static double _fractionFor(double width) => width >= 700 ? 0.5 : 1;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final f = _fractionFor(MediaQuery.sizeOf(context).width);
+    if (f != _fraction) {
+      _fraction = f;
+      final old = _pages;
+      _pages = PageController(initialPage: _page, viewportFraction: f);
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
+  }
   Timer? _timer;
 
   int get _count => widget.banners.length;
@@ -250,8 +266,10 @@ class _BannerCarouselState extends State<BannerCarousel> {
     if (_count == 0) return const SizedBox.shrink();
     return Column(mainAxisSize: MainAxisSize.min, children: [
       SizedBox(
-        height: 176,
+        // Banner photos are wide (about 2.2 : 1); keep that shape at any width.
+        height: ((MediaQuery.sizeOf(context).width * _fraction - 32) / 2.2).clamp(170.0, 260.0),
         child: PageView.builder(
+          padEnds: _fraction == 1,
           controller: _pages,
           onPageChanged: (p) {
             setState(() => _page = p);
