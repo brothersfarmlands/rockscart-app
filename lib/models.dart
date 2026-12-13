@@ -341,6 +341,7 @@ class Order {
     this.riderPhone,
     this.timeline = const [],
     this.couponCode,
+    this.awaitingOnlinePayment = false,
   }) : number = number ?? id;
 
   /// [id] is the server's id (used in routes); [number] is what people see ("RC10482").
@@ -357,6 +358,9 @@ class Order {
   final bool? serverCanAddItems;
   final String? riderName, riderPhone, couponCode;
   final List<OrderEvent> timeline;
+
+  /// Placed with UPI/card and the payment has not been confirmed yet.
+  final bool awaitingOnlinePayment;
 
   int get itemCount => items.fold(0, (s, i) => s + i.qty);
 
@@ -402,6 +406,8 @@ class Order {
       serverCanAddItems: j['canAddItems'] as bool?,
       riderName: rider?['name'] as String?,
       riderPhone: rider?['phone'] as String?,
+      awaitingOnlinePayment: j['status'] != 'cancelled' &&
+          payments.any((p) => p['method'] != 'cod' && p['status'] == 'pending' && p['forAddedItems'] != true),
       timeline: ((j['timeline'] as List?) ?? const [])
           .map((e) => e as Map<String, dynamic>)
           .where((e) => time(e['at']) != null)

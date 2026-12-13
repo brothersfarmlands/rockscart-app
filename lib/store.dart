@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'catalogue.dart';
 import 'models.dart';
+import 'payments.dart';
 import 'pricing.dart';
 
 /// Notification choices; keys match the switches on the Notification Preferences screen.
@@ -440,6 +441,16 @@ class Store extends ChangeNotifier {
     addToOrderId = null;
     _changed();
     return placed.id;
+  }
+
+  /// Pays an order placed with UPI/card through Razorpay, then refreshes it from the server.
+  /// Throws [ApiException] when the payment did not complete.
+  Future<void> payOnline(String orderId) async {
+    try {
+      await OnlinePayment(api).pay(orderId, phone: user?.phone.replaceAll(' ', ''), email: user?.email, name: user?.name);
+    } finally {
+      await loadOrder(orderId);
+    }
   }
 
   /// Cancels an order that has not been packed yet.

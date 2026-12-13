@@ -275,4 +275,17 @@ void main() {
       expect(s.api.hasSession, isFalse);
     });
   });
+
+  group('online payment state', () {
+    Map<String, dynamic> order(String status, List<Map<String, dynamic>> payments) =>
+        {'id': 'o1', 'number': 'RC10001', 'status': status, 'placedAt': '2026-12-13T09:00:00Z', 'items': [], 'bill': {'totalPaise': 4700}, 'payments': payments};
+    test('UPI order waits for payment until it is paid', () {
+      expect(Order.fromJson(order('placed', [{'method': 'upi', 'status': 'pending', 'forAddedItems': false}])).awaitingOnlinePayment, isTrue);
+      expect(Order.fromJson(order('placed', [{'method': 'upi', 'status': 'paid', 'forAddedItems': false}])).awaitingOnlinePayment, isFalse);
+    });
+    test('cash and cancelled orders never ask for online payment', () {
+      expect(Order.fromJson(order('placed', [{'method': 'cod', 'status': 'pending', 'forAddedItems': false}])).awaitingOnlinePayment, isFalse);
+      expect(Order.fromJson(order('cancelled', [{'method': 'card', 'status': 'pending', 'forAddedItems': false}])).awaitingOnlinePayment, isFalse);
+    });
+  });
 }

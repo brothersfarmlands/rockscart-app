@@ -68,6 +68,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         final id = await store.placeOrder(payment);
         if (!context.mounted) return;
         if (adding) toast('Items added to order #${store.order(id)?.number ?? ''}');
+        if (!adding && payment != 'cod') {
+          // The order is saved with stock held; now take the money through Razorpay.
+          try {
+            await store.payOnline(id);
+          } on ApiException catch (e) {
+            if (!context.mounted) return;
+            toast(e.message);
+            Navigator.of(context).pushNamedAndRemoveUntil('/track/$id', (r) => r.settings.name == '/home');
+            return;
+          }
+          if (!context.mounted) return;
+        }
         Navigator.of(context).pushNamedAndRemoveUntil('/order-success/$id', (r) => r.settings.name == '/home');
       } on ApiException catch (e) {
         if (!context.mounted) return;

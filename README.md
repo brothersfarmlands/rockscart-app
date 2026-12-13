@@ -115,8 +115,8 @@ Money is handled in **paise** everywhere, as the API sends it; `formatINR` shows
 ## Not connected yet
 
 - **Continue with Google**: shows "coming soon"; the API has no Google sign-in.
-- **Online payments**: checkout offers only what `GET /config` lists (Cash on Delivery until the backend
-  enables UPI/card). Payment Settings keeps labels on the phone only.
+- **Online payments**: UPI/card go through Razorpay Checkout (`lib/payments.dart`) when the backend runs with
+  `ONLINE_PAYMENTS=razorpay`. An unpaid order shows "Pay now" on its order page. Payment Settings keeps labels on the phone only.
 - **Change mobile number** and **Delete account**: no API endpoint; the app explains that support does this
   (delete signs out and clears the phone).
 - **Push notifications**: the app doesn't register a device token yet (`PUT /v1/me/devices` is ready on the API).

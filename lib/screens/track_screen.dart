@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../api.dart';
 import '../app.dart';
 import '../catalogue.dart';
 import '../models.dart';
@@ -32,6 +33,20 @@ class TrackScreen extends StatefulWidget {
 }
 
 class _TrackScreenState extends State<TrackScreen> {
+  bool _paying = false;
+
+  Future<void> _pay(Store store, Order order) async {
+    setState(() => _paying = true);
+    try {
+      await store.payOnline(order.id);
+      toast('Payment received. Thank you!');
+    } on ApiException catch (e) {
+      toast(e.message);
+    } finally {
+      if (mounted) setState(() => _paying = false);
+    }
+  }
+
   Timer? _poll;
   bool _loading = true;
 
@@ -236,6 +251,12 @@ class _TrackScreenState extends State<TrackScreen> {
             ]),
           ]),
         ),
+        if (order.awaitingOnlinePayment) ...[
+          const SizedBox(height: 16),
+          RcButton(label: _paying ? 'Opening payment…' : 'Pay ${formatINR(order.total)} now', expand: true, onPressed: _paying ? null : () => _pay(store, order)),
+          const SizedBox(height: 6),
+          Text('Unpaid orders are cancelled automatically after 30 minutes.', textAlign: TextAlign.center, style: sans(12, color: c.mutedForeground)),
+        ],
         if (order.status == OrderStatus.placed) ...[
           const SizedBox(height: 16),
           RcButton(label: 'Cancel order', kind: RcButtonKind.outline, expand: true, onPressed: () => _cancel(store, order)),
