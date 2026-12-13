@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'catalogue.dart';
 import 'google_auth.dart';
+import 'push.dart';
 import 'models.dart';
 import 'payments.dart';
 import 'pricing.dart';
@@ -181,7 +182,21 @@ class Store extends ChangeNotifier {
     _applyInbox((r[5] as Map).cast<String, dynamic>());
     if (selectedAddressId != null && !addresses.any((a) => a.id == selectedAddressId)) selectedAddressId = null;
     _changed();
+    unawaited(Push.register(
+      (token) async => api.put('/me/devices', {'token': token, 'platform': 'android'}),
+      onMessage: (m) {
+        unawaited(loadInbox());
+        onPush?.call(m.notification?.title ?? 'RocksCart', m.notification?.body);
+      },
+      onOpen: (m) => onPushOpened?.call(m.data['orderId'] as String?),
+    ));
   }
+
+  /// Shows a notification that arrived while the app is open (set by the app shell).
+  void Function(String title, String? body)? onPush;
+
+  /// Opens the order a tapped notification is about (set by the app shell).
+  void Function(String? orderId)? onPushOpened;
 
   void _applyPrefs(Map<String, dynamic> p) {
     prefs = {for (final e in _prefFields.entries) e.key: p[e.value] as bool? ?? _defaultPrefs[e.key]!};
@@ -619,6 +634,12 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    try {
+      final pushToken = Push.takeToken();
+      if (api.hasSession && pushToken != null) await api.post('/me/devices/remove', {'token': pushToken});
+    } catch (_) {
+      // Best effort: the server also drops tokens Firebase reports as gone.
+    }
     try {
       if (api.hasSession) await api.post('/auth/logout');
     } catch (_) {

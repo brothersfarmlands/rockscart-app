@@ -28,6 +28,10 @@ void toast(String message, {String? actionLabel, VoidCallback? onAction}) {
 class RocksCartApp extends StatelessWidget {
   RocksCartApp({super.key, required this.store, this.initialRoute = '/'}) {
     store.onError ??= toast;
+    store.onPush ??= (title, body) => toast(body == null ? title : '$title: $body',
+        actionLabel: 'View', onAction: () => navigatorKey.currentState?.pushNamed('/notifications'));
+    store.onPushOpened ??= (orderId) =>
+        navigatorKey.currentState?.pushNamed(orderId == null ? '/notifications' : '/track/$orderId');
     store.onSignedOut ??= () {
       toast('Your session has ended. Please sign in again.');
       navigatorKey.currentState?.pushNamedAndRemoveUntil('/login', (_) => false);
