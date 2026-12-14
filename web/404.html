@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>RocksCart</title>
+  <meta name="robots" content="noindex">
+  <script>
+    // Old links: the staff portal moved to admin.rockscart.com; anything else opens the shop.
+    var p = location.pathname;
+    if (/^\/admin(\/|$)/.test(p)) {
+      location.replace('https://admin.rockscart.com' + p + location.search);
+    } else {
+      location.replace('/');
+    }
+  </script>
+</head>
+<body>Redirecting to <a href="/">RocksCart</a>…</body>
+</html>
