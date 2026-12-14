@@ -271,7 +271,27 @@ class ProductRail extends StatelessWidget {
   static const double cardWidth = 150;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
+  Widget build(BuildContext context) {
+    // On the website, mouse users get rows of products instead of a sideways scroller.
+    if (WebLayout.of(context)) {
+      return LayoutBuilder(builder: (context, box) {
+        final width = box.maxWidth - 32;
+        final cols = productColumns(width);
+        final shown = products.take(cols * 2).toList();
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          gridDelegate: productGridDelegate(width),
+          itemCount: shown.length,
+          itemBuilder: (_, i) => ProductCard(product: shown[i]),
+        );
+      });
+    }
+    return _rail();
+  }
+
+  Widget _rail() => SizedBox(
         height: cardWidth + kProductCardInfoHeight,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,

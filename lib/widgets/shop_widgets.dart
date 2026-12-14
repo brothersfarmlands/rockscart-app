@@ -178,8 +178,9 @@ class CategoryTile extends StatelessWidget {
 
 /// Wide photo card for a category (categories screen).
 class CategoryWideCard extends StatelessWidget {
-  const CategoryWideCard({super.key, required this.category});
+  const CategoryWideCard({super.key, required this.category, this.height = 144});
   final Category category;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -189,7 +190,7 @@ class CategoryWideCard extends StatelessWidget {
     return GestureDetector(
       onTap: () => context.go('/category/${category.slug}'),
       child: Container(
-        height: 144,
+        height: height,
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(24), boxShadow: c.cardShadow),
         clipBehavior: Clip.antiAlias,
         child: Stack(children: [

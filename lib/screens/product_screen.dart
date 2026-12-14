@@ -9,6 +9,7 @@ import '../router.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/responsive.dart';
 import '../widgets/product_widgets.dart';
 
 class ProductScreen extends StatefulWidget {
@@ -67,7 +68,11 @@ class _ProductScreenState extends State<ProductScreen> {
       ]),
       body: ListView(padding: EdgeInsets.zero, children: [
         Stack(children: [
-          AspectRatio(aspectRatio: 1, child: RcImage(product.image, cacheWidth: 900)),
+          // On the website the photo keeps its shape at a laptop-friendly height.
+          if (WebLayout.of(context))
+            SizedBox(height: 460, child: Center(child: AspectRatio(aspectRatio: 1, child: RcImage(product.image, cacheWidth: 900, radius: 24))))
+          else
+            AspectRatio(aspectRatio: 1, child: RcImage(product.image, cacheWidth: 900)),
           Positioned(
             left: 16,
             right: 16,

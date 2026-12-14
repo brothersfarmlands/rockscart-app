@@ -6,6 +6,7 @@ import '../pricing.dart';
 import '../router.dart';
 import '../store.dart';
 import '../theme.dart';
+import 'responsive.dart';
 
 /// Photo from the API (or a bundled asset), cropped to fill its box.
 class RcImage extends StatelessWidget {
@@ -327,6 +328,8 @@ class RcPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.rc;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    // On the website the header holds the menu and the cart.
+    final web = WebLayout.of(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(statusBarColor: Colors.transparent),
       child: Scaffold(
@@ -339,11 +342,11 @@ class RcPage extends StatelessWidget {
             Expanded(
               child: Stack(children: [
                 Positioned.fill(child: body),
-                if (cartBar) const Positioned(left: 12, right: 12, bottom: 10, child: CartBar()),
+                if (cartBar && !web) const Positioned(left: 12, right: 12, bottom: 10, child: CartBar()),
               ]),
             ),
             if (bottomBar != null) RcBottomBar(child: bottomBar!),
-            if (nav) const RcBottomNav(),
+            if (nav && !web) const RcBottomNav(),
           ]),
         ),
       ),

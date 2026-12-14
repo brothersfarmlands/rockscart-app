@@ -10,6 +10,7 @@ import '../widgets/banner_carousel.dart';
 import '../widgets/common.dart';
 import '../widgets/phone_prompt.dart';
 import '../widgets/product_widgets.dart';
+import '../widgets/responsive.dart';
 import '../widgets/shop_widgets.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -22,9 +23,10 @@ class HomeScreen extends StatelessWidget {
     final address = store.selectedAddress;
     final user = store.user;
     const gap = SizedBox(height: 28);
+    final web = WebLayout.of(context);
     return RcPage(
       safeTop: false,
-      header: Container(
+      header: web ? null : Container(
         decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: c.headerGradient)),
         padding: EdgeInsets.fromLTRB(16, MediaQuery.paddingOf(context).top + 12, 16, 12),
         child: Column(children: [
@@ -69,7 +71,7 @@ class HomeScreen extends StatelessWidget {
           const SearchLink(),
         ]),
       ),
-      body: ListView(padding: const EdgeInsets.only(top: 8, bottom: RcPage.cartBarSpace), children: [
+      body: ListView(padding: EdgeInsets.only(top: web ? 24 : 8, bottom: web ? 32 : RcPage.cartBarSpace), children: [
         if (user != null) ...[
           const PhoneReminder(),
           if (user.needsPhone) ...[const ProfileCompletionCard(), const SizedBox(height: 16)],

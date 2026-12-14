@@ -34,6 +34,9 @@ const Set<String> tabRoutes = {'/home', '/categories', '/deals', '/orders', '/pr
 /// Screens that show many products and use the extra room on a laptop.
 const Set<String> _wideScreens = {'home', 'categories', 'category', 'deals', 'search', 'wishlist'};
 
+/// Sign-in screens, shown beside the brand panel on a laptop.
+const Set<String> _authScreens = {'', 'login', 'otp'};
+
 /// Every screen has a path, like the web reference: `/product/tomato`, `/category/fruits?sub=citrus`.
 Route<dynamic> onGenerateRoute(RouteSettings settings) {
   final uri = Uri.parse(settings.name ?? '/');
@@ -69,7 +72,12 @@ Route<dynamic> onGenerateRoute(RouteSettings settings) {
     'chat' => const ChatScreen(),
     _ => const NotFoundScreen(),
   };
-  final page = ResponsivePage(maxWidth: _wideScreens.contains(first) ? kWideMaxWidth : kNarrowMaxWidth, child: screen);
+  final kind = _authScreens.contains(first)
+      ? PageKind.auth
+      : _wideScreens.contains(first)
+          ? PageKind.wide
+          : PageKind.narrow;
+  final page = ResponsivePage(kind: kind, child: screen);
 
   if (tabRoutes.contains('/$first') || first.isEmpty) {
     return PageRouteBuilder<void>(
