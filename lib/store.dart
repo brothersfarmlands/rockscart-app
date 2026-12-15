@@ -652,7 +652,10 @@ class Store extends ChangeNotifier {
 
   /// Removes everything this phone keeps and signs out. The server keeps the account and its
   /// orders: deleting those is done by RocksCart support.
+  /// Deletes the account on the server (name, phone, email, addresses), then clears this phone.
+  /// Throws ApiException (for example orders_in_progress) and leaves the customer signed in if the server refuses.
   Future<void> deleteAccount() async {
+    if (user != null) await api.delete('/me');
     await logout();
     themeMode = ThemeMode.light;
     cart = [];

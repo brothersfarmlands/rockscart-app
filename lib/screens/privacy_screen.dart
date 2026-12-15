@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../api.dart';
 import '../app.dart';
 import '../pricing.dart';
 import '../router.dart';
@@ -142,7 +143,7 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
             paragraphs: [
               'RocksCart collects only the information needed to deliver your orders: your name, mobile number, delivery addresses and order history.',
               'We never sell your personal data. Payment details are processed by RBI-compliant partners and are never stored on our servers.',
-              'You can request a copy or deletion of your data at any time from this screen.',
+              'You can delete your account and data at any time from this screen. Full policy: rockscart.com/privacy',
             ],
           ),
           (
@@ -151,7 +152,7 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
             paragraphs: [
               'Prices and availability may change based on daily market rates. Fresh produce weights may vary by ±10%.',
               'Damaged or unsatisfactory items can be reported within 24 hours of delivery for a full refund.',
-              'Coupons cannot be combined and are subject to minimum order values.',
+              'Coupons cannot be combined and are subject to minimum order values. Full terms: rockscart.com/terms',
             ],
           ),
         ]),
@@ -168,14 +169,22 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
               final ok = await confirmDialog(
                 context,
                 title: 'Delete your account?',
-                text: 'You will be signed out and everything saved on this phone is removed. '
-                    'Our support team then deletes your account and data from RocksCart, keeping only the order records the law requires.',
+                text: 'Your name, mobile number, email and saved addresses are deleted from RocksCart and you are signed out. '
+                    'We keep only the order amounts the law requires for tax records. This cannot be undone.',
                 confirm: 'Delete',
                 cancel: 'Keep account',
               );
               if (!ok || !context.mounted) return;
-              await store.deleteAccount();
-              toast('Signed out. Contact support to finish deleting your account.');
+              try {
+                await store.deleteAccount();
+              } on ApiException catch (e) {
+                toast(e.message);
+                return;
+              } catch (_) {
+                toast('Could not delete your account. Please check your connection and try again.');
+                return;
+              }
+              toast('Your account has been deleted.');
               if (!context.mounted) return;
               context.restartAt('/login');
             },
