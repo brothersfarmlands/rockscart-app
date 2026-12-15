@@ -66,6 +66,20 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<!-- Google sign-in: the iOS OAuth client, and its reversed ID as the URL Google returns to. -->
+	<key>GIDClientID</key>
+	<string>632711472302-am1vvn9rt6j73n30hl3p70mdjstjnq3p.apps.googleusercontent.com</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.632711472302-am1vvn9rt6j73n30hl3p70mdjstjnq3p</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<!-- Lets debug builds reach a local API over http (localhost, .local names, LAN addresses). Internet hosts still need https. -->

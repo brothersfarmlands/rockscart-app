@@ -8,7 +8,7 @@ on:
         default: https://api.rockscart.com
   push:
     branches: [feat/google-signin, main]
-    paths-ignore: ['.github/workflows/website.yml', 'web/**', '**.md']
+    paths-ignore: ['.github/workflows/website.yml', '.github/workflows/play-bundle.yml', 'web/**', '**.md']
 
 jobs:
   apk:

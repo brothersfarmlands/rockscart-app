@@ -20,7 +20,10 @@ class GoogleAuth {
   static Future<void> _init() => _ready ??= () async {
         if (Firebase.apps.isEmpty) await Firebase.initializeApp(options: RocksCartFirebase.currentPlatform);
         if (kIsWeb) return; // The website uses Firebase's own Google pop-up.
-        await GoogleSignIn.instance.initialize(serverClientId: RocksCartFirebase.webClientId);
+        await GoogleSignIn.instance.initialize(
+          clientId: defaultTargetPlatform == TargetPlatform.iOS ? RocksCartFirebase.iosClientId : null,
+          serverClientId: RocksCartFirebase.webClientId,
+        );
       }();
 
   /// Returns the Firebase ID token, or null if the person closed the Google account picker.

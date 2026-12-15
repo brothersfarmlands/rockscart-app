@@ -6,11 +6,15 @@ class RocksCartFirebase {
   /// Web OAuth client of the Firebase project: Google sign-in on Android asks for an ID token for it.
   static const webClientId = '632711472302-7t11tkvak8a0v6mcsl4htlrmcul81oo6.apps.googleusercontent.com';
 
-  /// Null where the app is not registered with Firebase yet (iOS).
+  /// iOS OAuth client (Google sign-in on iPhone). Its reversed form is the URL scheme in ios/Runner/Info.plist.
+  static const iosClientId = '632711472302-am1vvn9rt6j73n30hl3p70mdjstjnq3p.apps.googleusercontent.com';
+
+  /// Null on platforms the app is not registered for in Firebase.
   static FirebaseOptions? get currentPlatform {
     if (kIsWeb) return web;
     return switch (defaultTargetPlatform) {
       TargetPlatform.android => android,
+      TargetPlatform.iOS => ios,
       _ => null,
     };
   }
@@ -21,6 +25,16 @@ class RocksCartFirebase {
     messagingSenderId: '632711472302',
     projectId: 'rockscart',
     storageBucket: 'rockscart.firebasestorage.app',
+  );
+
+  static const ios = FirebaseOptions(
+    apiKey: 'AIzaSyAc7H8o8i-8C-W4EfijCPOJcAqm1f0eiMI',
+    appId: '1:632711472302:ios:cd12483c90c17d5b7ef93f',
+    messagingSenderId: '632711472302',
+    projectId: 'rockscart',
+    storageBucket: 'rockscart.firebasestorage.app',
+    iosClientId: iosClientId,
+    iosBundleId: 'com.rockscart.rockscart',
   );
 
   static const web = FirebaseOptions(

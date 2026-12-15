@@ -1,0 +1,21 @@
+name: iOS build check
+
+# Compiles the iPhone app without signing, to prove it builds. Signing and upload need the Apple Developer account.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/google-signin, main]
+    paths: ['ios/**', 'lib/**', 'pubspec.*', '.github/workflows/ios-build.yml']
+
+jobs:
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign --dart-define=API_URL=https://api.rockscart.com

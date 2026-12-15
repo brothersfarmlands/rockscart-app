@@ -26,14 +26,25 @@ android {
     }
 
     // Staging key (android/app/staging.keystore, or the STAGING_KEYSTORE_B64 GitHub secret) so every build has the same SHA-1 that Firebase (Google sign-in) knows.
-    // Not for the Play Store: make a private upload key before publishing.
+    // Not for the Play Store: Play builds are signed with the private upload key instead (see below).
     val stagingKey = file("staging.keystore")
+    // Play Store upload key: set UPLOAD_STORE_FILE and UPLOAD_STORE_PASSWORD (the "Play Store bundle" workflow does this
+    // from the UPLOAD_KEYSTORE_B64 and UPLOAD_KEYSTORE_PASSWORD GitHub secrets).
+    val uploadStore = System.getenv("UPLOAD_STORE_FILE")?.takeIf { it.isNotBlank() }
     signingConfigs {
         create("staging") {
             storeFile = file("staging.keystore")
             storePassword = "android"
             keyAlias = "staging"
             keyPassword = "android"
+        }
+        if (uploadStore != null) {
+            create("upload") {
+                storeFile = file(uploadStore)
+                storePassword = System.getenv("UPLOAD_STORE_PASSWORD")
+                keyAlias = System.getenv("UPLOAD_KEY_ALIAS") ?: "upload"
+                keyPassword = System.getenv("UPLOAD_KEY_PASSWORD") ?: System.getenv("UPLOAD_STORE_PASSWORD")
+            }
         }
     }
 
@@ -42,7 +53,13 @@ android {
             if (stagingKey.exists()) signingConfig = signingConfigs.getByName("staging")
         }
         release {
-            signingConfig = signingConfigs.getByName(if (stagingKey.exists()) "staging" else "debug")
+            signingConfig = signingConfigs.getByName(
+                when {
+                    uploadStore != null -> "upload"
+                    stagingKey.exists() -> "staging"
+                    else -> "debug"
+                },
+            )
         }
     }
 }
