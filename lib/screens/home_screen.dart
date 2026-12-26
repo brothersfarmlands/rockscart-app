@@ -47,7 +47,7 @@ class HomeScreen extends StatelessWidget {
                     Flexible(
                       child: Text.rich(
                         TextSpan(children: [
-                          TextSpan(text: address?.label ?? (store.outsideArea ? 'Choose another area' : 'Choose your area'), style: sans(12, weight: FontWeight.w700, color: c.foreground)),
+                          TextSpan(text: address?.label ?? (store.outsideArea ? 'Choose another area' : store.areaName ?? 'Choose your area'), style: sans(12, weight: FontWeight.w700, color: c.foreground)),
                           if (address != null) TextSpan(text: ' · ${address.street}, ${address.city}'),
                         ]),
                         maxLines: 1,

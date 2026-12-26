@@ -322,6 +322,9 @@ void main() {
     await _settle(tester);
     expect(store.outsideArea, isTrue);
     expect(find.text("We don't deliver here yet"), findsOneWidget);
+    await tester.runAsync(() => store.chooseArea(FakeBackend.societyId));
+    await _settle(tester);
+    expect(find.textContaining('Green Heights, Sector 88', findRichText: true), findsOneWidget);
     await _close(tester);
   });
 

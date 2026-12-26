@@ -167,7 +167,7 @@ class WebHeader extends StatelessWidget {
                           Row(children: [
                             Flexible(
                               child: Text(
-                                address == null ? (store.outsideArea ? "We don't deliver here yet" : 'Choose your area') : '${address.label} · ${address.street}',
+                                address == null ? (store.outsideArea ? "We don't deliver here yet" : store.areaName ?? 'Choose your area') : '${address.label} · ${address.street}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: sans(12, color: c.mutedForeground),

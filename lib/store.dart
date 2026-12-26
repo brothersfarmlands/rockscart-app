@@ -199,6 +199,7 @@ class Store extends ChangeNotifier {
     if (selectedAddressId != null && !addresses.any((a) => a.id == selectedAddressId)) selectedAddressId = null;
     _changed();
     unawaited(pingLive());
+    if (societyId != null && addresses.isEmpty) loadAreas().ignore(); // for [areaName]
     unawaited(Push.register(
       (token) async => api.put('/me/devices', {'token': token, 'platform': 'android'}),
       onMessage: (m) {
@@ -378,6 +379,12 @@ class Store extends ChangeNotifier {
     } catch (_) {
       if (areas.isEmpty) rethrow;
     }
+  }
+
+  /// The chosen area as shown in the header, before there is a saved address.
+  String? get areaName {
+    final a = findArea(areas, societyId);
+    return a == null ? null : '${a.society.name}, ${a.sector.name}';
   }
 
   bool get _hasDeliveryAddress => addresses.any((a) => a.canDeliver);
