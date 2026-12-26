@@ -141,7 +141,7 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
             title: 'Privacy Policy',
             icon: Icons.verified_user_outlined,
             paragraphs: [
-              'RocksCart collects only the information needed to deliver your orders: your name, mobile number, delivery addresses and order history.',
+              'RocksCart collects only the information needed to deliver your orders: your name, mobile number, email, delivery addresses and order history.',
               'We never sell your personal data. Payment details are processed by RBI-compliant partners and are never stored on our servers.',
               'You can delete your account and data at any time from this screen. Full policy: rockscart.com/privacy',
             ],
@@ -152,6 +152,7 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
             paragraphs: [
               'Prices and availability may change based on daily market rates. Fresh produce weights may vary by ±10%.',
               'Damaged or unsatisfactory items can be reported within 24 hours of delivery for a full refund.',
+              'All orders are paid online in advance. To cancel an order, contact support; travelling and managing charges may be deducted from the refund.',
               'Coupons cannot be combined and are subject to minimum order values. Full terms: rockscart.com/terms',
             ],
           ),

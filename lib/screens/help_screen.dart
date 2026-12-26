@@ -39,8 +39,22 @@ class HelpScreen extends StatelessWidget {
       (
         title: 'Which payment methods are accepted?',
         icon: null,
-        paragraphs: ['${shopConfig.paymentMethods.map((m) => paymentMethodNames[m] ?? m).join(', ')}.'],
+        paragraphs: const ['All orders are paid online before delivery: UPI, debit or credit card. We do not take cash on delivery.'],
       ),
+      (
+        title: 'How do I cancel an order?',
+        icon: null,
+        paragraphs: const [
+          'Please contact our support team by chat, phone or email. Orders cannot be cancelled in the app.',
+          'Travelling and managing charges may be deducted from the refund. You see the refund amount and each deduction on the order page.',
+        ],
+      ),
+      (
+        title: 'Where do you deliver?',
+        icon: null,
+        paragraphs: const ['To the sectors and societies you can choose in the address form. We are adding new ones.'],
+      ),
+      if (shopConfig.deliveryTerms.isNotEmpty) (title: 'Delivery terms', icon: null, paragraphs: [shopConfig.deliveryTerms]),
       (
         title: 'Can I change my delivery address after ordering?',
         icon: null,

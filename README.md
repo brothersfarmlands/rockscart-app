@@ -106,7 +106,7 @@ test/
 | Delivery fee, free-delivery limit, add-items window, payment methods, support phone/email/hours | `GET /v1/config` (set in the portal) |
 | Sign-in | `POST /v1/auth/otp/request` and `/verify`; the refresh token is kept in the phone's secure storage |
 | Addresses, wishlist, notification preferences, theme, name and email | `/v1/me/…` |
-| Orders, coupon checks, adding items, cancelling, tracking (rider, timeline) | `/v1/orders/…` |
+| Orders, coupon checks, adding items, tracking (rider, timeline) | `/v1/orders/…` |
 | Notifications inbox | `GET /v1/me/notifications` |
 | Cart, saved payment labels | kept on the phone; prices are checked again by the server when the order is placed |
 

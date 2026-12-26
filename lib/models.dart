@@ -202,6 +202,47 @@ String prettyMobile(String phone) {
   return d.length == 10 ? '${d.substring(0, 5)} ${d.substring(5)}' : phone;
 }
 
+/// A named amount on a bill (handling fee…) or taken off a refund, in paise.
+class Charge {
+  const Charge(this.name, this.amount);
+  final String name;
+  final int amount;
+
+  static List<Charge> list(Object? json) => [
+        for (final c in ((json as List?) ?? const []).whereType<Map>()) Charge('${c['name']}', (c['amountPaise'] as num?)?.toInt() ?? 0),
+      ];
+}
+
+/// A society we deliver to, inside its [Sector].
+class Society {
+  const Society({required this.id, required this.name});
+  final String id, name;
+}
+
+class Sector {
+  const Sector({required this.id, required this.name, required this.societies});
+  final String id, name;
+  final List<Society> societies;
+
+  factory Sector.fromJson(Map<String, dynamic> j) => Sector(
+        id: j['id'] as String,
+        name: j['name'] as String,
+        societies: [
+          for (final y in ((j['societies'] as List?) ?? const []).cast<Map>()) Society(id: y['id'] as String, name: y['name'] as String),
+        ],
+      );
+}
+
+/// The society with this id and its sector, when we still deliver there.
+({Sector sector, Society society})? findArea(List<Sector> areas, String? societyId) {
+  for (final s in areas) {
+    for (final y in s.societies) {
+      if (y.id == societyId) return (sector: s, society: y);
+    }
+  }
+  return null;
+}
+
 class Address {
   const Address({
     required this.id,
@@ -215,13 +256,21 @@ class Address {
     required this.state,
     required this.pincode,
     required this.isDefault,
+    this.societyId,
+    this.canDeliver = true,
   });
+
+  /// The chosen society; [street], [city] and [state] follow from it. Null on an address saved before we asked for it.
+  final String? societyId;
+
+  /// False when the society was never chosen or we stopped delivering there.
+  final bool canDeliver;
 
   /// [label] is "Home", "Work" or "Other".
   final String id, label, name, mobile, house, street, landmark, city, state, pincode;
   final bool isDefault;
 
-  String get formatted => [house, street, landmark, '$city, $state – $pincode'].where((s) => s.isNotEmpty).join(', ');
+  String get formatted => [house, landmark, street, city, pincode.isEmpty ? state : '$state – $pincode'].where((s) => s.isNotEmpty).join(', ');
 
   Address copyWith({String? id, bool? isDefault}) => Address(
         id: id ?? this.id,
@@ -235,6 +284,8 @@ class Address {
         state: state,
         pincode: pincode,
         isDefault: isDefault ?? this.isDefault,
+        societyId: societyId,
+        canDeliver: canDeliver,
       );
 
   /// Body for `POST/PUT /v1/me/addresses`.
@@ -243,11 +294,9 @@ class Address {
         'recipientName': name.trim(),
         'phone': localMobile(mobile),
         'house': house.trim(),
-        'street': street.trim(),
+        if (societyId != null) 'societyId': societyId,
         if (landmark.trim().isNotEmpty) 'landmark': landmark.trim(),
-        'city': city.trim(),
-        'state': state.trim(),
-        'pincode': pincode.trim(),
+        if (pincode.trim().isNotEmpty) 'pincode': pincode.trim(),
         'isDefault': isDefault,
       };
 
@@ -263,6 +312,8 @@ class Address {
         state: j['state'] as String? ?? '',
         pincode: j['pincode'] as String? ?? '',
         isDefault: j['isDefault'] as bool? ?? false,
+        societyId: j['societyId'] as String?,
+        canDeliver: j['canDeliver'] as bool? ?? true,
       );
 }
 
@@ -322,6 +373,25 @@ class OrderEvent {
   final DateTime at;
 }
 
+/// What came back to the customer when an order was cancelled.
+class OrderRefund {
+  const OrderRefund({required this.paid, required this.deductions, required this.amount, required this.sent});
+  final int paid, amount;
+  final List<Charge> deductions;
+
+  /// False while the refund is still being sent.
+  final bool sent;
+
+  static OrderRefund? fromJson(Map? j) => j == null
+      ? null
+      : OrderRefund(
+          paid: (j['paidPaise'] as num?)?.toInt() ?? 0,
+          deductions: Charge.list(j['deductions']),
+          amount: (j['amountPaise'] as num?)?.toInt() ?? 0,
+          sent: j['status'] == 'sent',
+        );
+}
+
 class Order {
   const Order({
     required this.id,
@@ -342,9 +412,12 @@ class Order {
     this.timeline = const [],
     this.couponCode,
     this.awaitingOnlinePayment = false,
+    this.charges = const [],
+    this.refund,
+    this.pendingAddition,
   }) : number = number ?? id;
 
-  /// [id] is the server's id (used in routes); [number] is what people see ("RC10482").
+  /// [id] is the server's id (used in routes); [number] is what people see ("101").
   final String id, number, address, payment;
   final DateTime date;
   final List<OrderItem> items;
@@ -362,9 +435,16 @@ class Order {
   /// Placed with UPI/card and the payment has not been confirmed yet.
   final bool awaitingOnlinePayment;
 
+  /// Handling fee and other charges on the bill.
+  final List<Charge> charges;
+  final OrderRefund? refund;
+
+  /// Amount to pay for items added later; they join the order once it is paid.
+  final int? pendingAddition;
+
   int get itemCount => items.fold(0, (s, i) => s + i.qty);
 
-  static const Map<String, String> _methods = {'cod': 'Cash on Delivery', 'upi': 'UPI', 'card': 'Card'};
+  static const Map<String, String> _methods = {'cod': 'Cash', 'upi': 'UPI', 'card': 'Card'};
 
   /// Reads an order from the API. [variantIndex] finds a pack's place in today's catalogue.
   factory Order.fromJson(Map<String, dynamic> j, {int Function(String slug, String variantId)? variantIndex, MediaUrl media = _plain}) {
@@ -400,8 +480,11 @@ class Order {
       discount: (bill['discountPaise'] as num?)?.toInt() ?? 0,
       total: (bill['totalPaise'] as num?)?.toInt() ?? 0,
       couponCode: bill['couponCode'] as String?,
+      charges: Charge.list(bill['charges']),
+      refund: OrderRefund.fromJson(j['refund'] as Map?),
+      pendingAddition: ((j['pendingAddition'] as Map?)?['amountPaise'] as num?)?.toInt(),
       address: addr.isEmpty ? '—' : '${addr['label'] ?? 'Address'} · ${addr['street'] ?? ''}',
-      payment: methods.isEmpty ? 'Cash on Delivery' : methods.join(' + '),
+      payment: methods.isEmpty ? 'Online' : methods.join(' + '),
       addItemsUntil: time(j['addItemsUntil']),
       serverCanAddItems: j['canAddItems'] as bool?,
       riderName: rider?['name'] as String?,

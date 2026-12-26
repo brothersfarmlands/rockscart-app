@@ -156,7 +156,7 @@ class WebHeader extends StatelessWidget {
                     width: 190,
                     child: InkWell(
                       borderRadius: BorderRadius.circular(10),
-                      onTap: () => context.go('/addresses'),
+                      onTap: () => context.go(store.addresses.isEmpty ? '/area' : '/addresses'),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -167,7 +167,7 @@ class WebHeader extends StatelessWidget {
                           Row(children: [
                             Flexible(
                               child: Text(
-                                address == null ? 'Add address' : '${address.label} · ${address.street}',
+                                address == null ? (store.outsideArea ? "We don't deliver here yet" : 'Choose your area') : '${address.label} · ${address.street}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: sans(12, color: c.mutedForeground),

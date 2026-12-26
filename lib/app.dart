@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -64,10 +66,51 @@ class RocksCartApp extends StatelessWidget {
             data: MediaQuery.of(context).copyWith(
               textScaler: MediaQuery.textScalerOf(context).clamp(minScaleFactor: 0.9, maxScaleFactor: 1.15),
             ),
-            child: child ?? const SizedBox.shrink(),
+            child: _LivePing(store: store, child: child ?? const SizedBox.shrink()),
           ),
         ),
       ),
     );
   }
+}
+
+/// Reports once a minute, while the app is on screen, that this customer is in the shop.
+class _LivePing extends StatefulWidget {
+  const _LivePing({required this.store, required this.child});
+  final Store store;
+  final Widget child;
+
+  @override
+  State<_LivePing> createState() => _LivePingState();
+}
+
+class _LivePingState extends State<_LivePing> with WidgetsBindingObserver {
+  bool _visible = true;
+  late final Timer _timer = Timer.periodic(const Duration(minutes: 1), (_) {
+    if (_visible) unawaited(widget.store.pingLive());
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _timer;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final visible = state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
+    if (visible && !_visible) unawaited(widget.store.pingLive());
+    _visible = visible;
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

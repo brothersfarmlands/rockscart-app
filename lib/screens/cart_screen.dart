@@ -79,7 +79,14 @@ class CartScreen extends StatelessWidget {
           ),
         ],
       ),
-      bottomBar: TotalButton(amount: bill.total, caption: 'TOTAL', label: 'Proceed to Checkout', chevron: true, onPressed: () => context.go('/checkout')),
+      bottomBar: TotalButton(amount: bill.total, caption: 'TOTAL', label: 'Proceed to Checkout', chevron: true, onPressed: () {
+        if (store.outsideArea) {
+          toast("We don't deliver in your area yet");
+          context.go('/area');
+        } else {
+          context.go('/checkout');
+        }
+      }),
       body: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),

@@ -64,6 +64,15 @@ class Store extends ChangeNotifier {
   /// Order the cart is being added to, while its add-items window is open.
   String? addToOrderId;
   List<Address> addresses = [];
+
+  /// Sectors and societies we deliver to; loaded when they are first needed.
+  List<Sector> areas = [];
+
+  /// The society the customer picked after signing in.
+  String? societyId;
+
+  /// The customer said their society is not on the list: they can look around but not order.
+  bool areaNotListed = false;
   String? selectedAddressId;
   List<Order> orders = [];
   List<PaymentMethod> payments = [];
@@ -90,6 +99,7 @@ class Store extends ChangeNotifier {
       addToOrderId = j['addToOrderId'] as String?;
       selectedAddressId = j['selectedAddressId'] as String?;
       payments = list('payments', PaymentMethod.fromJson);
+      areaNotListed = j['areaNotListed'] == true;
     } catch (_) {
       // Ignore corrupt storage and keep the defaults.
     }
@@ -102,6 +112,7 @@ class Store extends ChangeNotifier {
         'couponCode': couponCode,
         'addToOrderId': addToOrderId,
         'selectedAddressId': selectedAddressId,
+        'areaNotListed': areaNotListed,
         'payments': payments.map((p) => p.toJson()).toList(),
       };
 
@@ -187,6 +198,7 @@ class Store extends ChangeNotifier {
     _applyInbox((r[5] as Map).cast<String, dynamic>());
     if (selectedAddressId != null && !addresses.any((a) => a.id == selectedAddressId)) selectedAddressId = null;
     _changed();
+    unawaited(pingLive());
     unawaited(Push.register(
       (token) async => api.put('/me/devices', {'token': token, 'platform': 'android'}),
       onMessage: (m) {
@@ -203,7 +215,18 @@ class Store extends ChangeNotifier {
   /// Opens the order a tapped notification is about (set by the app shell).
   void Function(String? orderId)? onPushOpened;
 
+  /// Tells the shop this customer has it open ("Customers live now"). Sent once a minute by the app.
+  Future<void> pingLive() async {
+    if (user == null) return;
+    try {
+      await api.post('/me/live');
+    } catch (_) {
+      // Only a counter: never worth a message.
+    }
+  }
+
   void _applyPrefs(Map<String, dynamic> p) {
+    societyId = p['societyId'] as String?;
     prefs = {for (final e in _prefFields.entries) e.key: p[e.value] as bool? ?? _defaultPrefs[e.key]!};
     final theme = p['theme'] == 'dark' ? ThemeMode.dark : ThemeMode.light;
     themeMode = theme;
@@ -301,7 +324,7 @@ class Store extends ChangeNotifier {
   /// The bill shown in the app. The server works it out again when the order is placed.
   Bill get bill {
     final adding = addOnOrder != null;
-    return computeBill(_billLines, coupon: adding ? null : coupon, freeDelivery: adding);
+    return computeBill(_billLines, coupon: adding ? null : coupon, adding: adding);
   }
 
   List<Map<String, dynamic>> get _orderItems => [
@@ -344,6 +367,38 @@ class Store extends ChangeNotifier {
     }
   }
 
+  // ---- Delivery area --------------------------------------------------------
+
+  /// Fetches the delivery list. Throws [ApiException] when it can't be loaded and there is no earlier list.
+  Future<void> loadAreas() async {
+    try {
+      final r = await api.get('/delivery-areas') as List;
+      areas = r.map((e) => Sector.fromJson((e as Map).cast<String, dynamic>())).toList();
+      notifyListeners();
+    } catch (_) {
+      if (areas.isEmpty) rethrow;
+    }
+  }
+
+  bool get _hasDeliveryAddress => addresses.any((a) => a.canDeliver);
+
+  /// Ask for the sector and society: nothing was chosen yet and no saved address is on the list.
+  bool get needsArea => user != null && societyId == null && !areaNotListed && !_hasDeliveryAddress;
+
+  /// Looking around only, because we don't deliver there yet.
+  bool get outsideArea => user != null && areaNotListed && !_hasDeliveryAddress;
+
+  Future<void> chooseArea(String id) async {
+    await _patchPrefs({'societyId': id});
+    areaNotListed = false;
+    _changed();
+  }
+
+  void markAreaNotListed() {
+    areaNotListed = true;
+    _changed();
+  }
+
   // ---- Addresses ----------------------------------------------------------
 
   Address? get defaultAddress {
@@ -370,6 +425,7 @@ class Store extends ChangeNotifier {
     final body = address.toApi();
     final r = address.id.isEmpty ? await api.post('/me/addresses', body) : await api.put('/me/addresses/${address.id}', body);
     final saved = Address.fromJson((r as Map).cast<String, dynamic>());
+    areaNotListed = false;
     await _reloadAddresses();
     return saved;
   }
@@ -413,7 +469,7 @@ class Store extends ChangeNotifier {
 
   Order _one(Object? json) => Order.fromJson((json as Map).cast<String, dynamic>(), variantIndex: Catalogue.variantIndex, media: api.media);
 
-  /// Finds an order by its id or its number ("RC10482").
+  /// Finds an order by its id or its number ("101").
   Order? order(String id) {
     for (final o in orders) {
       if (o.id == id || o.number == id) return o;
@@ -475,7 +531,8 @@ class Store extends ChangeNotifier {
   }
 
   /// Places the cart as an order and returns its id. Inside the add-items window the cart
-  /// joins the earlier order instead. [paymentMethod] is "cod", "upi" or "card".
+  /// joins the earlier order instead. [paymentMethod] is "upi" or "card".
+  /// The order still has to be paid with [payOnline] when [needsPayment] says so.
   /// Throws [ApiException] when the server refuses (stock, coupon, address…).
   Future<String> placeOrder(String paymentMethod) async {
     final items = _orderItems;
@@ -502,22 +559,19 @@ class Store extends ChangeNotifier {
     return placed.id;
   }
 
-  /// Pays an order placed with UPI/card through Razorpay, then refreshes it from the server.
+  /// The order, or items added to it, still wait for the money.
+  bool needsPayment(String orderId) {
+    final o = order(orderId);
+    return o != null && (o.awaitingOnlinePayment || o.pendingAddition != null);
+  }
+
+  /// Pays an order, or the items added to it, through Razorpay, then refreshes it from the server.
   /// Throws [ApiException] when the payment did not complete.
   Future<void> payOnline(String orderId) async {
     try {
       await OnlinePayment(api).pay(orderId, phone: user?.phone.replaceAll(' ', ''), email: user?.email, name: user?.name);
     } finally {
       await loadOrder(orderId);
-    }
-  }
-
-  /// Cancels an order that has not been packed yet.
-  Future<void> cancelOrder(String id) async {
-    try {
-      _putOrder(_one(await api.post('/orders/$id/cancel')));
-    } catch (e) {
-      _report(e);
     }
   }
 
@@ -653,6 +707,8 @@ class Store extends ChangeNotifier {
     inbox = [];
     unreadCount = 0;
     addToOrderId = null;
+    societyId = null;
+    areaNotListed = false;
     prefs = Map.of(_defaultPrefs);
     _changed();
   }

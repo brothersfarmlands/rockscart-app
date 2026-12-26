@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:rockscart/api.dart';
 import 'package:rockscart/catalogue.dart';
+import 'package:rockscart/payments.dart';
 import 'package:rockscart/store.dart';
 
 /// Real API responses saved from a running backend (see test/fixtures/README.md).
@@ -25,6 +26,9 @@ void loadCatalogueFixtures() => Catalogue.loadFromApi(
 /// for widget and store tests. Prices, delivery fee and coupons follow the fixtures.
 class FakeBackend {
   FakeBackend() {
+    OnlinePayment.checkoutForTests = (options) async => payNow
+        ? {'razorpay_order_id': '${options['order_id']}', 'razorpay_payment_id': 'pay_1', 'razorpay_signature': 'signed'}
+        : null;
     for (final p in ((fixture('products') as Map)['items'] as List).cast<Map<String, dynamic>>()) {
       for (final v in (p['variants'] as List).cast<Map<String, dynamic>>()) {
         _variants[v['id'] as String] = (product: p, variant: v);
@@ -40,34 +44,73 @@ class FakeBackend {
   bool signedIn = false;
   bool offline = false;
 
+  /// What the customer does on Razorpay's screen: pay, or close it.
+  bool payNow = true;
+
+  /// Delivery areas, in the shape of GET /delivery-areas.
+  static const societyId = '00000000-0000-4000-9000-000000000011';
+  final List<Map<String, dynamic>> areas = [
+    {
+      'id': '00000000-0000-4000-9000-000000000001', 'name': 'Sector 88',
+      'societies': [{'id': societyId, 'name': 'Green Heights'}, {'id': '00000000-0000-4000-9000-000000000012', 'name': 'River Park'}],
+    },
+    {
+      'id': '00000000-0000-4000-9000-000000000002', 'name': 'Sector 89',
+      'societies': [{'id': '00000000-0000-4000-9000-000000000021', 'name': 'Palm Court'}],
+    },
+  ];
+
   /// The server is restarting: every request gets a 503.
   bool restarting = false;
 
   /// The next request is carried out, but its reply never reaches the app.
   bool loseNextReply = false;
-  Map<String, dynamic> profile = {'id': 'u1', 'phone': '+919876543210', 'email': null, 'name': 'Asha Verma', 'roles': ['customer']};
-  Map<String, dynamic> prefs = {'theme': 'light', 'orderUpdates': true, 'offers': true, 'newProducts': true, 'promotions': true, 'whatsappOptIn': false};
+  Map<String, dynamic> profile = {'id': 'u1', 'phone': '+919876543210', 'email': 'asha@example.com', 'name': 'Asha Verma', 'roles': ['customer']};
+  Map<String, dynamic> prefs = {'theme': 'light', 'orderUpdates': true, 'offers': true, 'newProducts': true, 'promotions': true, 'whatsappOptIn': false, 'societyId': null};
   final List<Map<String, dynamic>> addresses = [];
   final List<String> wishlist = [];
   final List<Map<String, dynamic>> orders = [];
   final List<Map<String, dynamic>> notifications = [];
   final List<String> calls = [];
   int _ids = 0;
-  int _orderNo = 10001;
+  int _orderNo = 101;
   final Map<String, Map<String, dynamic>> _byIdempotencyKey = {};
 
   String _id() => '00000000-0000-4000-8000-${(++_ids).toString().padLeft(12, '0')}';
 
   /// Adds a saved address, as if the customer had one already.
-  Map<String, dynamic> addAddress({String label = 'Home', bool isDefault = true}) {
+  /// An [old] one was saved before customers chose their society.
+  Map<String, dynamic> addAddress({String label = 'Home', bool isDefault = true, bool old = false}) {
     final a = {
-      'id': _id(), 'label': label, 'recipientName': 'Asha Verma', 'phone': '+919876543210', 'house': 'B-204, Green Valley',
-      'street': 'Sector 21, Dwarka', 'landmark': null, 'city': 'New Delhi', 'state': 'Delhi', 'pincode': '110077',
+      'id': _id(), 'label': label, 'recipientName': 'Asha Verma', 'phone': '+919876543210', 'house': 'Tower B, 204', 'landmark': null,
+      if (old) ...{'street': 'Neher Park', 'city': 'Faridabad', 'state': 'Haryana', 'pincode': '121002', 'societyId': null, 'society': null, 'sector': null, 'canDeliver': false}
+      else ..._area(societyId),
       'latitude': null, 'longitude': null, 'isDefault': isDefault || addresses.isEmpty,
     };
     addresses.add(a);
     return a;
   }
+
+  /// What the server fills in from the chosen society.
+  Map<String, dynamic> _area(Object? id) {
+    if (id == null) throw _Err(400, 'area_required', 'Please choose your sector and society.');
+    for (final s in areas) {
+      for (final y in (s['societies'] as List).cast<Map>()) {
+        if (y['id'] == id) {
+          return {
+            'societyId': id, 'society': y['name'], 'sector': s['name'], 'street': '${y['name']}, ${s['name']}',
+            'city': 'Faridabad', 'state': 'Haryana', 'pincode': null, 'canDeliver': true,
+          };
+        }
+      }
+    }
+    throw _Err(400, 'area_unavailable', "We don't deliver in your area yet.");
+  }
+
+  List<Map<String, dynamic>> get _charges => [
+        if ((config['handlingFeePaise'] as int) > 0) {'name': 'Handling fee', 'amountPaise': config['handlingFeePaise']},
+        ...(config['extraCharges'] as List).cast<Map<String, dynamic>>(),
+      ];
 
   /// Adds an order the customer placed earlier.
   Map<String, dynamic> addOrder({required String status, required DateTime placedAt, Map<String, int> items = const {'tomato': 1}, String? riderName}) {
@@ -96,17 +139,18 @@ class FakeBackend {
   }
 
   Map<String, dynamic> _order(List<Map<String, dynamic>> lines, int sub, int fee, int discount, String? coupon, DateTime at, String status, Map<String, dynamic> addr) {
-    final total = sub + fee - discount;
+    final charges = _charges;
+    final total = sub + fee + charges.fold<int>(0, (s, c) => s + (c['amountPaise'] as int)) - discount;
     final until = at.toUtc().add(Duration(minutes: config['addItemsWindowMinutes'] as int));
     return {
-      'id': _id(), 'number': 'RC${_orderNo++}', 'status': status, 'placedAt': at.toUtc().toIso8601String(),
+      'id': _id(), 'number': '${_orderNo++}', 'status': status, 'placedAt': at.toUtc().toIso8601String(),
       'deliveredAt': null, 'cancelledAt': null, 'address': Map.of(addr)..remove('id')..remove('isDefault'), 'items': lines,
-      'dueOnDeliveryPaise': total, 'addItemsUntil': until.toIso8601String(),
+      'addItemsUntil': until.toIso8601String(),
       'canAddItems': status != 'delivered' && status != 'cancelled' && DateTime.now().toUtc().isBefore(until),
-      'bill': {'subtotalPaise': sub, 'deliveryFeePaise': fee, 'discountPaise': discount, 'totalPaise': total, 'couponCode': coupon},
-      'payments': [{'method': 'cod', 'status': 'pending', 'amountPaise': total, 'forAddedItems': false}],
+      'bill': {'subtotalPaise': sub, 'deliveryFeePaise': fee, 'discountPaise': discount, 'charges': charges, 'totalPaise': total, 'couponCode': coupon},
+      'payments': [{'method': 'upi', 'status': 'paid', 'amountPaise': total, 'forAddedItems': false}],
       'timeline': [{'status': 'placed', 'at': at.toUtc().toIso8601String()}],
-      'rider': null,
+      'rider': null, 'refund': null, 'pendingAddition': null,
     };
   }
 
@@ -121,7 +165,7 @@ class FakeBackend {
         final body = req.body.isEmpty ? const <String, dynamic>{} : (jsonDecode(req.body) as Map).cast<String, dynamic>();
         try {
           final reply = _json(200, _route(req.method, path, req.url.queryParameters, body, req.headers));
-          if (loseNextReply) {
+          if (loseNextReply && path != '/me/live') {
             loseNextReply = false;
             throw const SocketException('reply lost');
           }
@@ -156,6 +200,8 @@ class FakeBackend {
         return fixture(query['placement'] == 'deals' ? 'banners_deals' : 'banners_home');
       case ('GET', 'config'):
         return config;
+      case ('GET', 'delivery-areas'):
+        return areas;
       case ('GET', 'coupons'):
         return coupons;
       case ('POST', 'chat'):
@@ -166,6 +212,7 @@ class FakeBackend {
     needAuth();
     if (seg.first == 'me') return _me(method, seg.skip(1).toList(), body);
     if (seg.first == 'orders') return _orders(method, seg.skip(1).toList(), body, headers);
+    if (seg.first == 'payments') return _payments(seg.skip(1).toList());
     throw _Err(404, 'not_found', 'Not found.');
   }
 
@@ -199,15 +246,18 @@ class FakeBackend {
       case ('PATCH', ''):
         profile = {...profile, ...body};
         return profile;
+      case ('POST', 'live'):
+        return null;
       case ('GET', 'preferences'):
         return prefs;
       case ('PATCH', 'preferences'):
+        if (body['societyId'] != null) _area(body['societyId']);
         prefs = {...prefs, ...body};
         return prefs;
       case ('GET', 'addresses'):
         return addresses;
       case ('POST', 'addresses'):
-        final a = {'id': _id(), ...body, 'phone': '+91${body['phone']}', 'landmark': body['landmark'], 'latitude': null, 'longitude': null};
+        final a = {'id': _id(), ...body, ..._area(body['societyId']), 'phone': '+91${body['phone']}', 'landmark': body['landmark'], 'latitude': null, 'longitude': null};
         final makeDefault = body['isDefault'] == true || addresses.isEmpty;
         if (makeDefault) {
           for (final x in addresses) {
@@ -225,7 +275,7 @@ class FakeBackend {
           }
         }
         final wasDefault = a['isDefault'] as bool;
-        a.addAll({...body, 'phone': '+91${body['phone']}'});
+        a.addAll({...body, ..._area(body['societyId']), 'phone': '+91${body['phone']}'});
         a['isDefault'] = wasDefault || body['isDefault'] == true;
         return a;
       case ('DELETE', 'addresses'):
@@ -278,6 +328,36 @@ class FakeBackend {
     return (sub: sub, fee: adding ? 0 : _fee(sub), discount: discount, coupon: adding ? null : code);
   }
 
+  /// Razorpay start and verify, for an order or for items added to it.
+  Object? _payments(List<String> seg) {
+    final o = orders.firstWhere((o) => o['id'] == seg[2], orElse: () => throw _Err(404, 'not_found', 'Order not found.'));
+    final adding = o['pendingAddition'] as Map?;
+    final bill = o['bill'] as Map;
+    if (seg.length == 3) {
+      return {
+        'keyId': 'rzp_test', 'razorpayOrderId': 'order_${seg[2]}', 'currency': 'INR', 'orderNumber': o['number'],
+        'amountPaise': adding?['amountPaise'] ?? bill['totalPaise'],
+      };
+    }
+    if (adding == null) {
+      ((o['payments'] as List).first as Map)['status'] = 'paid';
+    } else {
+      (o['items'] as List).addAll(_pendingLines.remove(o['id'])!);
+      bill['subtotalPaise'] = (bill['subtotalPaise'] as int) + (adding['amountPaise'] as int);
+      bill['totalPaise'] = (bill['totalPaise'] as int) + (adding['amountPaise'] as int);
+      o['pendingAddition'] = null;
+    }
+    return {'status': 'paid'};
+  }
+
+  final Map<Object?, List<Map<String, dynamic>>> _pendingLines = {};
+
+  void _checkMethod(Map<String, dynamic> body) {
+    if (!(config['paymentMethods'] as List).contains(body['paymentMethod'])) {
+      throw _Err(400, 'payment_method_unavailable', 'Cash on Delivery is no longer available. Please pay online.');
+    }
+  }
+
   Object? _orders(String method, List<String> seg, Map<String, dynamic> body, Map<String, String> headers) {
     Map<String, dynamic> find(String id) => orders.firstWhere((o) => o['id'] == id, orElse: () => throw _Err(404, 'not_found', 'Order not found.'));
     String key() {
@@ -295,10 +375,15 @@ class FakeBackend {
     if (method == 'POST' && seg.isEmpty) {
       final k = key();
       if (_byIdempotencyKey[k] != null) return _byIdempotencyKey[k];
+      _checkMethod(body);
+      if (profile['phone'] == null) throw _Err(400, 'phone_required', 'Please add your mobile number before ordering.');
+      if (profile['email'] == null) throw _Err(400, 'email_required', 'Please add your email before ordering.');
       final p = _price(body['items'] as List, body['couponCode'] as String?);
       final addr = addresses.firstWhere((a) => a['id'] == body['addressId'], orElse: () => throw _Err(400, 'address_invalid', 'Choose a delivery address.'));
+      _area(addr['societyId']);
       final lines = [for (final i in (body['items'] as List).cast<Map>()) _line(i['variantId'] as String, i['quantity'] as int, false)];
       final o = _order(lines, p.sub, p.fee, p.discount, p.coupon, DateTime.now(), 'placed', addr);
+      ((o['payments'] as List).first as Map)['status'] = 'pending'; // until it is paid through Razorpay
       orders.insert(0, o);
       notifications.insert(0, {
         'id': _id(), 'event': 'order_placed', 'title': 'Order ${o['number']} placed', 'body': 'We have received your order.',
@@ -311,22 +396,11 @@ class FakeBackend {
       if (_byIdempotencyKey[k] != null) return _byIdempotencyKey[k];
       final o = find(seg[0]);
       if (o['canAddItems'] != true) throw _Err(409, 'add_items_closed', 'The window to add items has ended.');
+      _checkMethod(body);
       final p = _price(body['items'] as List, null, adding: true);
-      final orderLines = o['items'] as List;
-      for (final i in (body['items'] as List).cast<Map>()) {
-        orderLines.add(_line(i['variantId'] as String, i['quantity'] as int, true));
-      }
-      final bill = o['bill'] as Map;
-      bill['subtotalPaise'] = (bill['subtotalPaise'] as int) + p.sub;
-      bill['totalPaise'] = (bill['totalPaise'] as int) + p.sub;
+      _pendingLines[o['id']] = [for (final i in (body['items'] as List).cast<Map>()) _line(i['variantId'] as String, i['quantity'] as int, true)];
+      o['pendingAddition'] = {'id': _id(), 'amountPaise': p.sub};
       return _byIdempotencyKey[k] = o;
-    }
-    if (method == 'POST' && seg.length == 2 && seg[1] == 'cancel') {
-      final o = find(seg[0]);
-      if (o['status'] != 'placed') throw _Err(409, 'cannot_cancel', 'This order can no longer be cancelled.');
-      o['status'] = 'cancelled';
-      o['canAddItems'] = false;
-      return o;
     }
     throw _Err(404, 'not_found', 'Not found.');
   }

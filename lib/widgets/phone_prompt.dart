@@ -21,6 +21,72 @@ Future<bool> askForPhone(BuildContext context) async {
   return saved ?? false;
 }
 
+/// Asks for an email address, which every order needs. It is only typed, not checked with a code.
+/// Returns true once it is saved.
+Future<bool> askForEmail(BuildContext context) async {
+  final saved = await showRcSheet<bool>(
+    context,
+    title: 'Add your email',
+    description: 'We need it with your order.',
+    leading: Icon(Icons.mail_outline_rounded, color: context.rc.primary),
+    builder: (_) => const _EmailForm(),
+  );
+  return saved ?? false;
+}
+
+class _EmailForm extends StatefulWidget {
+  const _EmailForm();
+
+  @override
+  State<_EmailForm> createState() => _EmailFormState();
+}
+
+class _EmailFormState extends State<_EmailForm> {
+  final _email = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  bool get _valid => RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(_email.text.trim());
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_valid || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await context.read<Store>().updateUser(email: _email.text);
+      if (mounted) Navigator.pop(context, true);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        RcTextField(
+          controller: _email,
+          label: 'Email',
+          hint: 'name@example.com',
+          error: _error,
+          keyboardType: TextInputType.emailAddress,
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (_) => _save(),
+          autofocus: true,
+        ),
+        const SizedBox(height: 16),
+        RcButton(label: _busy ? 'Saving…' : 'Save email', expand: true, onPressed: _valid && !_busy ? _save : null),
+      ]);
+}
+
 class _PhoneForm extends StatefulWidget {
   const _PhoneForm();
 
@@ -161,21 +227,23 @@ class ProfileCompletionCard extends StatelessWidget {
   }
 }
 
-/// Shows the mobile-number sheet once per app launch to a signed-in customer who has none.
-class PhoneReminder extends StatefulWidget {
-  const PhoneReminder({super.key});
+/// After signing in: asks for the delivery area, then once per app launch for a missing mobile number.
+class WelcomeSteps extends StatefulWidget {
+  const WelcomeSteps({super.key});
 
   @override
-  State<PhoneReminder> createState() => _PhoneReminderState();
+  State<WelcomeSteps> createState() => _WelcomeStepsState();
 }
 
-class _PhoneReminderState extends State<PhoneReminder> {
+class _WelcomeStepsState extends State<WelcomeSteps> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final store = context.read<Store>();
+      if (store.needsArea) await Navigator.of(context).pushNamed('/area');
+      if (!mounted) return;
       final user = store.user;
       if (user == null || !user.needsPhone || store.phonePromptShown) return;
       store.phonePromptShown = true;

@@ -93,7 +93,7 @@ class OrderSuccessScreen extends StatelessWidget {
                     const DashedDivider(),
                     const SizedBox(height: 10),
                     Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                      Text(order.payment == 'Cash on Delivery' ? 'To pay on delivery' : 'Order total', style: sans(14, weight: FontWeight.w700, color: c.primary)),
+                      Text('Order total', style: sans(14, weight: FontWeight.w700, color: c.primary)),
                       Text(formatINR(order.total), style: display(15, color: c.primary)),
                     ]),
                   ]),

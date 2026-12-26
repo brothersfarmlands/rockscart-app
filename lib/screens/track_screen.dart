@@ -71,19 +71,6 @@ class _TrackScreenState extends State<TrackScreen> {
     super.dispose();
   }
 
-  Future<void> _cancel(Store store, Order order) async {
-    final ok = await confirmDialog(
-      context,
-      title: 'Cancel this order?',
-      text: 'Order #${order.number} will be cancelled. You can cancel only until it is packed.',
-      confirm: 'Cancel order',
-      cancel: 'Keep order',
-    );
-    if (!ok) return;
-    await store.cancelOrder(order.id);
-    if (store.order(order.id)?.status == OrderStatus.cancelled) toast('Order #${order.number} cancelled');
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = context.rc;
@@ -120,6 +107,15 @@ class _TrackScreenState extends State<TrackScreen> {
       OrderStatus.packed => 'Packed and ready',
       OrderStatus.placed => 'Order received',
     };
+    Widget amount(String label, String value) => Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(children: [
+            Expanded(child: Text(label, style: sans(14, color: c.mutedForeground))),
+            const SizedBox(width: 8),
+            Text(value, style: sans(14, weight: FontWeight.w600, color: c.foreground)),
+          ]),
+        );
+    final refund = order.refund;
     return RcPage(
       nav: false,
       cartBar: false,
@@ -244,6 +240,10 @@ class _TrackScreenState extends State<TrackScreen> {
               }),
             const DashedDivider(),
             const SizedBox(height: 12),
+            amount('Items', formatINR(order.subtotal)),
+            amount('Delivery', order.delivery == 0 ? 'FREE' : formatINR(order.delivery)),
+            for (final x in order.charges) amount(x.name, formatINR(x.amount)),
+            if (order.discount > 0) amount('Coupon ${order.couponCode ?? ''}'.trim(), '– ${formatINR(order.discount)}'),
             Row(children: [
               Expanded(child: Text('Total · ${order.payment}', style: sans(14, weight: FontWeight.w700, color: c.primary))),
               const SizedBox(width: 8),
@@ -251,15 +251,48 @@ class _TrackScreenState extends State<TrackScreen> {
             ]),
           ]),
         ),
+        if (refund != null) ...[
+          const SizedBox(height: 16),
+          RcCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('Refund', style: display(14, color: c.primary)),
+              const SizedBox(height: 12),
+              amount('You paid', formatINR(refund.paid)),
+              for (final d in refund.deductions) amount(d.name, '– ${formatINR(d.amount)}'),
+              const DashedDivider(),
+              const SizedBox(height: 12),
+              Row(children: [
+                Expanded(child: Text('Refund to you', style: sans(14, weight: FontWeight.w700, color: c.primary))),
+                Text(formatINR(refund.amount), style: display(15, color: c.primary)),
+              ]),
+              if (refund.amount > 0) ...[
+                const SizedBox(height: 8),
+                Text(refund.sent ? 'Sent to where you paid from. It can take 5–7 working days to arrive.' : 'We are sending your refund.',
+                    style: sans(12, color: c.mutedForeground)),
+              ],
+            ]),
+          ),
+        ],
+        if (order.pendingAddition != null && order.status.isActive && !order.awaitingOnlinePayment) ...[
+          const SizedBox(height: 16),
+          RcButton(
+            label: _paying ? 'Opening payment…' : 'Pay ${formatINR(order.pendingAddition!)} for added items',
+            expand: true,
+            onPressed: _paying ? null : () => _pay(store, order),
+          ),
+          const SizedBox(height: 6),
+          Text('The items join your order once they are paid.', textAlign: TextAlign.center, style: sans(12, color: c.mutedForeground)),
+        ],
         if (order.awaitingOnlinePayment) ...[
           const SizedBox(height: 16),
           RcButton(label: _paying ? 'Opening payment…' : 'Pay ${formatINR(order.total)} now', expand: true, onPressed: _paying ? null : () => _pay(store, order)),
           const SizedBox(height: 6),
-          Text('Unpaid orders are cancelled automatically after 30 minutes.', textAlign: TextAlign.center, style: sans(12, color: c.mutedForeground)),
+          Text('Orders that are not paid close automatically after 30 minutes.', textAlign: TextAlign.center, style: sans(12, color: c.mutedForeground)),
         ],
-        if (order.status == OrderStatus.placed) ...[
+        if (order.status.isActive) ...[
           const SizedBox(height: 16),
-          RcButton(label: 'Cancel order', kind: RcButtonKind.outline, expand: true, onPressed: () => _cancel(store, order)),
+          Text('To cancel this order, please contact our support team.', textAlign: TextAlign.center, style: sans(12, color: c.mutedForeground)),
+          TextButton(onPressed: () => context.go('/help'), child: const Text('Contact support')),
         ],
       ]),
     );
