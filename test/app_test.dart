@@ -159,6 +159,24 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('splash opens the shop by itself once the server is awake', (tester) async {
+    final w = _World()..backend.restarting = true;
+    w.backend.signedIn = true;
+    _phone(tester);
+    await tester.pumpWidget(RocksCartApp(key: UniqueKey(), store: w.backend.store(), initialRoute: '/'));
+    await tester.pump(const Duration(milliseconds: 1300));
+    await _settle(tester);
+    expect(find.text('Try again'), findsOneWidget);
+    w.backend.restarting = false;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(milliseconds: 1300));
+    await _settle(tester);
+    expect(find.text('Try again'), findsNothing);
+    expect(w.backend.calls, contains('GET /me'));
+    expect(tester.takeException(), isNull);
+    await _close(tester);
+  });
+
   testWidgets('login → OTP → home', (tester) async {
     final w = _World();
     final store = await _open(tester, '/login', signedIn: false, world: w);
