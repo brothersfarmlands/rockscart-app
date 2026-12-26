@@ -185,6 +185,46 @@ void main() {
       expect(s.couponCode, isNull);
     });
 
+    test('signing in again without the WhatsApp tick keeps an earlier yes', () async {
+      final backend = FakeBackend()..prefs['whatsappOptIn'] = true;
+      final store = backend.store();
+      await store.verifyOtp('9876543210', '1234');
+      expect(store.pref('whatsapp'), isTrue);
+    });
+
+    test('trying again after a lost reply does not place the order twice', () async {
+      final (s, backend) = await _signedIn();
+      s.setQty('tomato', 0, 1);
+      backend.loseNextReply = true;
+      await expectLater(s.placeOrder('cod'), throwsA(isA<ApiException>().having((e) => e.isNetwork, 'isNetwork', isTrue)));
+      expect(backend.orders, hasLength(1));
+      final id = await s.placeOrder('cod');
+      expect(backend.orders, hasLength(1));
+      expect(backend.orders.single['id'], id);
+      // The same basket bought again later is a new order.
+      s.setQty('tomato', 0, 1);
+      expect(await s.placeOrder('cod'), isNot(id));
+      expect(backend.orders, hasLength(2));
+    });
+
+    test('a server restart does not sign the customer out', () async {
+      final backend = FakeBackend()..signedIn = true;
+      final s = backend.store();
+      backend.restarting = true;
+      await expectLater(s.restoreSession(), throwsA(isA<ApiException>().having((e) => e.status, 'status', 503)));
+      expect(s.api.hasSession, isTrue);
+      backend.restarting = false;
+      expect(await s.restoreSession(), isTrue);
+    });
+
+    test('a refused session signs the customer out', () async {
+      final backend = FakeBackend()..signedIn = true;
+      final s = backend.store();
+      backend.signedIn = false;
+      expect(await s.restoreSession(), isFalse);
+      expect(s.api.hasSession, isFalse);
+    });
+
     test('first-order coupons are refused once there is an order', () async {
       final (s, backend) = await _signedIn();
       backend.addOrder(status: 'delivered', placedAt: DateTime.now().subtract(const Duration(days: 3)));

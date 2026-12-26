@@ -194,7 +194,8 @@ class Api {
       await setSession(res as Map<String, dynamic>);
       return true;
     } on ApiException catch (e) {
-      if (e.isNetwork) rethrow; // offline: keep the session and try again later
+      // Offline, or the server is restarting: keep the session and try again later.
+      if (!const {400, 401, 403}.contains(e.status)) rethrow;
       await clearSession();
       onSignedOut?.call();
       return false;

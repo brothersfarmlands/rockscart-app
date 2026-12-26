@@ -72,9 +72,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           // The order is saved with stock held; now take the money through Razorpay.
           try {
             await store.payOnline(id);
-          } on ApiException catch (e) {
+          } catch (e) {
             if (!context.mounted) return;
-            toast(e.message);
+            toast(e is ApiException ? e.message : 'The payment screen could not open. You can pay from this page.');
             Navigator.of(context).pushNamedAndRemoveUntil('/track/$id', (r) => r.settings.name == '/home');
             return;
           }
@@ -91,6 +91,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         if (const {'insufficient_stock', 'quantity_too_high', 'items_unavailable'}.contains(e.code)) {
           store.reloadCatalogue();
         }
+      } catch (_) {
+        if (!context.mounted) return;
+        setState(() => _placing = false);
+        toast('Something went wrong. Please try again.');
       }
     }
 

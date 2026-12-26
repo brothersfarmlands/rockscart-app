@@ -40,8 +40,8 @@ class _TrackScreenState extends State<TrackScreen> {
     try {
       await store.payOnline(order.id);
       toast('Payment received. Thank you!');
-    } on ApiException catch (e) {
-      toast(e.message);
+    } catch (e) {
+      toast(e is ApiException ? e.message : 'The payment screen could not open. Please try again.');
     } finally {
       if (mounted) setState(() => _paying = false);
     }
