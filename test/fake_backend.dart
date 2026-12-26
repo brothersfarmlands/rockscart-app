@@ -39,6 +39,12 @@ class FakeBackend {
   String otp = '1234';
   bool signedIn = false;
   bool offline = false;
+
+  /// The server is restarting: every request gets a 503.
+  bool restarting = false;
+
+  /// The next request is carried out, but its reply never reaches the app.
+  bool loseNextReply = false;
   Map<String, dynamic> profile = {'id': 'u1', 'phone': '+919876543210', 'email': null, 'name': 'Asha Verma', 'roles': ['customer']};
   Map<String, dynamic> prefs = {'theme': 'light', 'orderUpdates': true, 'offers': true, 'newProducts': true, 'promotions': true, 'whatsappOptIn': false};
   final List<Map<String, dynamic>> addresses = [];
@@ -111,9 +117,17 @@ class FakeBackend {
         if (offline) throw const SocketException('offline');
         final path = req.url.path.replaceFirst('/v1', '');
         calls.add('${req.method} $path');
+        if (restarting) return http.Response('Service Unavailable', 503);
         final body = req.body.isEmpty ? const <String, dynamic>{} : (jsonDecode(req.body) as Map).cast<String, dynamic>();
         try {
-          return _json(200, _route(req.method, path, req.url.queryParameters, body, req.headers));
+          final reply = _json(200, _route(req.method, path, req.url.queryParameters, body, req.headers));
+          if (loseNextReply) {
+            loseNextReply = false;
+            throw const SocketException('reply lost');
+          }
+          return reply;
+        } on SocketException {
+          rethrow;
         } on _Err catch (e) {
           return _json(e.status, {'error': {'code': e.code, 'message': e.message}});
         } catch (e, st) {
@@ -165,7 +179,7 @@ class FakeBackend {
         if (body['code'] != otp) throw _Err(400, 'otp_invalid', 'That code is incorrect or has expired.');
         signedIn = true;
         profile = {...profile, 'phone': '+91${body['phone']}'};
-        if (body['whatsappOptIn'] == true) prefs['whatsappOptIn'] = true;
+        if (body['whatsappOptIn'] is bool) prefs['whatsappOptIn'] = body['whatsappOptIn'];
         return _tokens();
       case 'refresh':
         if (!signedIn) throw _Err(401, 'unauthorized', 'Please sign in again.');

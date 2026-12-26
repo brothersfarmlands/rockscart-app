@@ -3,11 +3,19 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../app.dart';
+import '../pricing.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-const _link = 'https://rockscart.in/invite/RAHUL100';
-const _message = 'I get my fresh veggies, fruits & dals from RocksCart in 15 minutes! 🥬🍎 Use my link to get ₹100 off your first order:';
+const _link = 'https://shop.rockscart.com';
+
+/// The first-order coupon running right now, if the shop has one.
+Coupon? get _welcomeOffer => coupons.where((c) => c.firstOrderOnly).firstOrNull;
+
+String get _message {
+  final offer = _welcomeOffer;
+  return 'I get my fresh veggies, fruits & dals from RocksCart! 🥬🍎 ${offer == null ? 'Try it here:' : 'Use code ${offer.code} for ${offer.title}:'}';
+}
 
 class ShareScreen extends StatelessWidget {
   const ShareScreen({super.key});
@@ -15,10 +23,11 @@ class ShareScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.rc;
-    const steps = [
-      (Icons.share_outlined, 'Share your link'),
-      (Icons.group_outlined, 'Friend places first order'),
-      (Icons.card_giftcard_rounded, 'You both get ₹100'),
+    final offer = _welcomeOffer;
+    final steps = [
+      (Icons.share_outlined, 'Share the link'),
+      (Icons.shopping_basket_outlined, 'Friend fills a basket'),
+      (Icons.card_giftcard_rounded, offer == null ? 'Fresh food at their door' : 'They use code ${offer.code}'),
     ];
     return RcPage(
       nav: false,
@@ -40,10 +49,12 @@ class ShareScreen extends StatelessWidget {
             const SizedBox(height: 20),
             Icon(Icons.card_giftcard_rounded, size: 40, color: Theme.of(context).brightness == Brightness.dark ? c.onPrimary : c.sun),
             const SizedBox(height: 8),
-            Text('Give ₹100, Get ₹100', textAlign: TextAlign.center, style: display(24, color: c.onPrimary)),
+            Text(offer?.title ?? 'Share the freshness', textAlign: TextAlign.center, style: display(24, color: c.onPrimary)),
             const SizedBox(height: 4),
             Text(
-              'Share the freshness! Your friend gets ₹100 off their first order, and you get ₹100 when they order.',
+              offer == null
+                  ? 'Tell your friends and family about RocksCart.'
+                  : 'Share the freshness! Your friends can use code ${offer.code} on their first order. ${offer.description}.',
               textAlign: TextAlign.center,
               style: sans(14, color: c.onPrimary.withValues(alpha: 0.85)),
             ),
@@ -52,7 +63,7 @@ class ShareScreen extends StatelessWidget {
         const SizedBox(height: 20),
         RcCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Your referral link', style: sans(12, weight: FontWeight.w700, color: c.mutedForeground)),
+            Text('RocksCart link', style: sans(12, weight: FontWeight.w700, color: c.mutedForeground)),
             const SizedBox(height: 8),
             DashedBorder(
               color: c.leaf.withValues(alpha: 0.5),
@@ -70,7 +81,7 @@ class ShareScreen extends StatelessWidget {
                     size: RcButtonSize.sm,
                     onPressed: () async {
                       await Clipboard.setData(const ClipboardData(text: _link));
-                      toast('Referral link copied');
+                      toast('Link copied');
                     },
                   ),
                 ]),

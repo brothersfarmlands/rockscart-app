@@ -163,7 +163,7 @@ class ProfileScreen extends StatelessWidget {
           item(Icons.verified_user_outlined, 'Account Privacy', '/privacy'),
         ]),
         group('More', [
-          item(Icons.share_outlined, 'Share App', '/share', text: 'Invite friends, earn ₹100', badge: '₹100'),
+          item(Icons.share_outlined, 'Share App', '/share', text: 'Tell your friends and family'),
           item(Icons.info_outline_rounded, 'About Us', '/about'),
           item(Icons.chat_bubble_outline_rounded, 'Chat with us', '/chat', text: 'Instant answers from our assistant'),
           item(Icons.help_outline_rounded, 'Help & Support', '/help'),

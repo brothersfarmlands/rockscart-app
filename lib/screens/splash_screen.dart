@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -19,6 +21,11 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   late final AnimationController _pop = AnimationController(vsync: this, duration: const Duration(milliseconds: 500))..forward();
   String? _error;
 
+  /// The server can take about a minute to wake up, so the shop keeps trying by itself for a while.
+  static const int _maxAutoRetries = 12;
+  Timer? _retry;
+  int _autoRetries = 0;
+
   @override
   void initState() {
     super.initState();
@@ -27,7 +34,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
   /// Loads the catalogue and signs back in, showing the logo for at least a moment.
   Future<void> _start() async {
-    if (_error != null) setState(() => _error = null);
+    _retry?.cancel();
     final store = context.read<Store>();
     try {
       final signedIn = await Future.wait([
@@ -37,14 +44,27 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       if (!mounted) return;
       context.restartAt(signedIn ? '/home' : '/login');
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (!mounted) return;
+      final waking = e.isNetwork || e.status >= 500;
+      setState(() => _error = waking && _autoRetries < _maxAutoRetries ? 'This is taking longer than usual. Still trying…' : e.message);
+      if (waking && _autoRetries < _maxAutoRetries) {
+        _autoRetries++;
+        _retry = Timer(const Duration(seconds: 5), _start);
+      }
     } catch (_) {
       if (mounted) setState(() => _error = 'Something went wrong while loading the shop.');
     }
   }
 
+  void _tryAgain() {
+    _autoRetries = 0;
+    setState(() => _error = null);
+    _start();
+  }
+
   @override
   void dispose() {
+    _retry?.cancel();
     _pop.dispose();
     super.dispose();
   }
@@ -77,7 +97,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(_error!, textAlign: TextAlign.center, style: sans(14, color: c.foreground)),
                   const SizedBox(height: 12),
-                  RcButton(label: 'Try again', icon: Icons.refresh_rounded, onPressed: _start),
+                  RcButton(label: 'Try again', icon: Icons.refresh_rounded, onPressed: _tryAgain),
                 ]),
               ),
             ),

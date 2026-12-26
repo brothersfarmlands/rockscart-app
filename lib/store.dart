@@ -124,7 +124,7 @@ class Store extends ChangeNotifier {
       await refreshAccount();
       return user != null;
     } on ApiException catch (e) {
-      if (e.isNetwork) rethrow;
+      if (!const {400, 401, 403}.contains(e.status)) rethrow;
       await api.clearSession();
       _clearAccount();
       return false;
@@ -138,7 +138,12 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> verifyOtp(String phone, String code, {bool whatsappOptIn = false}) async {
-    final r = await api.post('/auth/otp/verify', {'phone': localMobile(phone), 'code': code, 'whatsappOptIn': whatsappOptIn});
+    final r = await api.post('/auth/otp/verify', {
+      'phone': localMobile(phone),
+      'code': code,
+      // Sent only when ticked, so signing in again never switches off a choice made earlier.
+      if (whatsappOptIn) 'whatsappOptIn': true,
+    });
     await api.setSession((r as Map).cast<String, dynamic>());
     user = AppUser.fromJson((r['profile'] as Map).cast<String, dynamic>());
     notifyListeners();
@@ -147,7 +152,7 @@ class Store extends ChangeNotifier {
 
   /// Signs in with a Firebase ID token (Google sign-in). Same session as the SMS code login.
   Future<void> firebaseSignIn(String idToken, {bool whatsappOptIn = false}) async {
-    final r = await api.post('/auth/firebase', {'idToken': idToken, 'whatsappOptIn': whatsappOptIn});
+    final r = await api.post('/auth/firebase', {'idToken': idToken, if (whatsappOptIn) 'whatsappOptIn': true});
     await api.setSession((r as Map).cast<String, dynamic>());
     user = AppUser.fromJson((r['profile'] as Map).cast<String, dynamic>());
     notifyListeners();
@@ -449,6 +454,26 @@ class Store extends ChangeNotifier {
     }
   }
 
+  /// The checkout that got no clear answer from the server, and its key. Trying the same cart again
+  /// reuses the key, so an order that did go through is returned instead of being placed twice.
+  String? _openCheckout, _openCheckoutKey;
+
+  Future<Order> _checkout(String path, Map<String, Object?> body) async {
+    final attempt = '$path ${jsonEncode(body)}';
+    if (_openCheckout != attempt) {
+      _openCheckout = attempt;
+      _openCheckoutKey = api.newIdempotencyKey();
+    }
+    try {
+      final placed = _one(await api.post(path, body, {'Idempotency-Key': _openCheckoutKey!}));
+      _openCheckout = null;
+      return placed;
+    } on ApiException catch (e) {
+      if (!e.isNetwork && e.status < 500) _openCheckout = null; // refused: nothing was placed
+      rethrow;
+    }
+  }
+
   /// Places the cart as an order and returns its id. Inside the add-items window the cart
   /// joins the earlier order instead. [paymentMethod] is "cod", "upi" or "card".
   /// Throws [ApiException] when the server refuses (stock, coupon, address…).
@@ -456,19 +481,18 @@ class Store extends ChangeNotifier {
     final items = _orderItems;
     if (items.isEmpty) throw ApiException(400, 'cart_empty', 'Your cart is empty.');
     final target = addOnOrder;
-    final key = {'Idempotency-Key': api.newIdempotencyKey()};
     final Order placed;
     if (target != null) {
-      placed = _one(await api.post('/orders/${target.id}/additions', {'items': items, 'paymentMethod': paymentMethod}, key));
+      placed = await _checkout('/orders/${target.id}/additions', {'items': items, 'paymentMethod': paymentMethod});
     } else {
       final addr = selectedAddress;
       if (addr == null) throw ApiException(400, 'address_required', 'Add a delivery address first.');
-      placed = _one(await api.post('/orders', {
+      placed = await _checkout('/orders', {
         'items': items,
         'addressId': addr.id,
         'paymentMethod': paymentMethod,
         if (coupon != null) 'couponCode': coupon!.code,
-      }, key));
+      });
     }
     _putOrder(placed);
     cart = [];
