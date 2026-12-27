@@ -36,18 +36,18 @@ class HomeScreen extends StatelessWidget {
             Expanded(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: () => context.go('/addresses'),
+                onTap: () => context.go(store.addresses.isEmpty ? '/area' : '/addresses'),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
                     Icon(Icons.bolt_rounded, size: 17, color: c.sun),
                     const SizedBox(width: 2),
-                    Flexible(child: Text('Delivery in 15 mins', maxLines: 1, overflow: TextOverflow.ellipsis, style: display(14, color: c.primary))),
+                    Flexible(child: Text(store.outsideArea ? "We don't deliver here yet" : 'Delivery in 15 mins', maxLines: 1, overflow: TextOverflow.ellipsis, style: display(14, color: c.primary))),
                   ]),
                   Row(children: [
                     Flexible(
                       child: Text.rich(
                         TextSpan(children: [
-                          TextSpan(text: address?.label ?? 'Add address', style: sans(12, weight: FontWeight.w700, color: c.foreground)),
+                          TextSpan(text: address?.label ?? (store.outsideArea ? 'Choose another area' : store.areaName ?? 'Choose your area'), style: sans(12, weight: FontWeight.w700, color: c.foreground)),
                           if (address != null) TextSpan(text: ' · ${address.street}, ${address.city}'),
                         ]),
                         maxLines: 1,
@@ -73,7 +73,7 @@ class HomeScreen extends StatelessWidget {
       ),
       body: ListView(padding: EdgeInsets.only(top: web ? 24 : 8, bottom: web ? 32 : RcPage.cartBarSpace), children: [
         if (user != null) ...[
-          const PhoneReminder(),
+          const WelcomeSteps(),
           if (user.needsPhone) ...[const ProfileCompletionCard(), const SizedBox(height: 16)],
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),

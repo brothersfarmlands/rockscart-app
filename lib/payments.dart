@@ -18,6 +18,10 @@ class OnlinePayment {
   /// Razorpay's checkout runs in the Android and iPhone apps and on the website.
   static bool get supported => kIsWeb || defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
+  /// Stands in for Razorpay's payment screen in tests; null means the customer closed it.
+  @visibleForTesting
+  static Future<Map<String, String>?> Function(Map<String, Object?> options)? checkoutForTests;
+
   /// Returns normally when the server confirmed the payment; throws [ApiException] otherwise
   /// (code `payment_cancelled` when the customer closed the payment screen).
   Future<void> pay(String orderId, {String? phone, String? email, String? name}) async {
@@ -33,8 +37,9 @@ class OnlinePayment {
       'prefill': {if (phone != null) 'contact': phone, if (email != null) 'email': email, if (name != null) 'name': name},
       'theme': {'color': '#2E7D32'},
     };
-    if (kIsWeb) {
-      final r = await openRazorpayWeb(options);
+    final test = checkoutForTests;
+    if (kIsWeb || test != null) {
+      final r = await (test ?? openRazorpayWeb)(options);
       if (r == null) throw ApiException(400, 'payment_cancelled', 'Payment cancelled. You can pay from the order page.');
       await api.post('/payments/razorpay/orders/$orderId/verify', {
         'razorpayOrderId': r['razorpay_order_id']!.isEmpty ? start['razorpayOrderId'] : r['razorpay_order_id'],

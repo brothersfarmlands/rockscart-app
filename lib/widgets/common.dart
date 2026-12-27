@@ -146,7 +146,7 @@ class Pill extends StatelessWidget {
   }
 }
 
-enum RcButtonKind { brand, leaf, sun, soft, outline, add, danger }
+enum RcButtonKind { brand, leaf, sun, soft, outline, add, grey, danger }
 
 enum RcButtonSize { xl, md, sm, pill }
 
@@ -183,6 +183,7 @@ class RcButton extends StatelessWidget {
       RcButtonKind.soft => (c.secondary, c.primary, null),
       RcButtonKind.outline => (c.surface, c.primary, Border.all(color: c.primary.withValues(alpha: 0.25))),
       RcButtonKind.add => (c.surface, c.leaf, Border.all(color: c.leaf)),
+      RcButtonKind.grey => (c.greyed, c.mutedForeground, null),
       RcButtonKind.danger => (c.destructive, Colors.white, null),
     };
     final (double h, double radius, double font, double padX) = switch (size) {

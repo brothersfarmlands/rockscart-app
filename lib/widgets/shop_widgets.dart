@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../api.dart';
@@ -12,6 +11,7 @@ import '../pricing.dart';
 import '../router.dart';
 import '../store.dart';
 import '../theme.dart';
+import 'area_picker.dart';
 import 'common.dart';
 import 'product_widgets.dart';
 
@@ -236,7 +236,8 @@ class BillSummary extends StatelessWidget {
     Widget row(String label, String value, {bool accent = false}) => Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Text(label, style: sans(14, color: c.mutedForeground)),
+            Flexible(child: Text(label, style: sans(14, color: c.mutedForeground))),
+            const SizedBox(width: 8),
             Text(value, style: sans(14, weight: accent ? FontWeight.w700 : FontWeight.w600, color: accent ? c.leaf : c.foreground)),
           ]),
         );
@@ -248,6 +249,7 @@ class BillSummary extends StatelessWidget {
         row('Item total (MRP)', formatINR(bill.mrpTotal)),
         if (bill.productSavings > 0) row('Product discount', '– ${formatINR(bill.productSavings)}', accent: true),
         row('Delivery charges', bill.delivery == 0 ? 'FREE' : formatINR(bill.delivery), accent: bill.delivery == 0),
+        for (final x in bill.charges) row(x.name, formatINR(x.amount)),
         if (bill.discount > 0) row('Coupon ($couponCode)', '– ${formatINR(bill.discount)}', accent: true),
         CustomPaint(size: const Size(double.infinity, 1), painter: _HDash(c.border)),
         const SizedBox(height: 12),
@@ -356,6 +358,11 @@ class AddressCard extends StatelessWidget {
                 Text('${address.name} · ${address.mobile}', style: sans(14, weight: FontWeight.w600, color: c.foreground)),
                 const SizedBox(height: 2),
                 Text(address.formatted, style: sans(12, color: c.mutedForeground, height: 1.5)),
+                if (!address.canDeliver) ...[
+                  const SizedBox(height: 4),
+                  Text(address.societyId == null ? 'Choose your sector and society to deliver here' : "We don't deliver here right now",
+                      style: sans(12, weight: FontWeight.w700, color: c.destructive)),
+                ],
               ]),
             ),
             if (onSelect != null) Padding(padding: const EdgeInsets.only(top: 4, left: 8), child: RadioDot(selected: selected)),
@@ -403,40 +410,35 @@ class _AddressForm extends StatefulWidget {
 
 class _AddressFormState extends State<_AddressForm> {
   static const _fields = [
-    ('name', 'Full name', 'e.g. Priya Sharma', false),
-    ('mobile', 'Mobile number', '10-digit number', false),
-    ('house', 'House / Flat no.', 'e.g. B-204, Green Valley', false),
-    ('street', 'Street / Area', 'e.g. Sector 21, Dwarka', false),
-    ('landmark', 'Landmark (optional)', 'e.g. Near Metro Station', false),
-    ('city', 'City', 'City', true),
-    ('state', 'State', 'State', true),
-    ('pincode', 'Pincode', '6-digit pincode', false),
+    ('name', 'Full name', 'e.g. Priya Sharma'),
+    ('mobile', 'Mobile number', '10-digit number'),
+    ('house', 'House / Flat no.', 'e.g. Tower B, 204'),
+    ('landmark', 'Landmark (optional)', 'e.g. Near Gate 2'),
   ];
 
   late final Map<String, TextEditingController> _c;
   late String _label;
   late bool _isDefault;
+  String? _societyId;
   Map<String, String> _errors = {};
   bool _saving = false;
 
   /// API field name → form field.
-  static const _apiFields = {'recipientName': 'name', 'phone': 'mobile'};
+  static const _apiFields = {'recipientName': 'name', 'phone': 'mobile', 'societyId': 'area'};
 
   @override
   void initState() {
     super.initState();
     final a = widget.address;
+    // The area chosen after signing in is filled in, also on an address saved before we asked for it.
+    _societyId = a?.societyId ?? context.read<Store>().societyId;
     _label = a?.label ?? 'Home';
     _isDefault = a?.isDefault ?? false;
     _c = {
       'name': TextEditingController(text: a?.name ?? ''),
       'mobile': TextEditingController(text: a?.mobile ?? ''),
       'house': TextEditingController(text: a?.house ?? ''),
-      'street': TextEditingController(text: a?.street ?? ''),
       'landmark': TextEditingController(text: a?.landmark ?? ''),
-      'city': TextEditingController(text: a?.city ?? ''),
-      'state': TextEditingController(text: a?.state ?? ''),
-      'pincode': TextEditingController(text: a?.pincode ?? ''),
     };
   }
 
@@ -455,13 +457,12 @@ class _AddressFormState extends State<_AddressForm> {
     final e = <String, String>{};
     if (_v('name').isEmpty) e['name'] = 'Enter a name';
     if (!RegExp(r'^[6-9]\d{9}$').hasMatch(_v('mobile').replaceAll(RegExp(r'\D'), ''))) e['mobile'] = 'Enter a valid 10-digit mobile number';
-    for (final k in ['house', 'street', 'city', 'state']) {
-      if (_v(k).isEmpty) e[k] = 'Required';
-    }
-    if (!RegExp(r'^\d{6}$').hasMatch(_v('pincode'))) e['pincode'] = 'Enter a 6-digit pincode';
-    setState(() => _errors = e);
-    if (e.isNotEmpty) return;
+    if (_v('house').isEmpty) e['house'] = 'Required';
     final store = context.read<Store>();
+    final area = findArea(store.areas, _societyId);
+    if (area == null) e['area'] = 'Choose your sector and society';
+    setState(() => _errors = e);
+    if (e.isNotEmpty || area == null) return;
     setState(() => _saving = true);
     try {
       final saved = await store.saveAddress(Address(
@@ -470,12 +471,13 @@ class _AddressFormState extends State<_AddressForm> {
         name: _v('name'),
         mobile: _v('mobile'),
         house: _v('house'),
-        street: _v('street'),
+        street: '${area.society.name}, ${area.sector.name}',
         landmark: _v('landmark'),
-        city: _v('city'),
-        state: _v('state'),
-        pincode: _v('pincode'),
+        city: '',
+        state: '',
+        pincode: '',
         isDefault: _isDefault,
+        societyId: area.society.id,
       ));
       // A newly added address is the one the customer wants to deliver to.
       if (widget.address == null) store.selectAddress(saved.id);
@@ -499,23 +501,21 @@ class _AddressFormState extends State<_AddressForm> {
     }
   }
 
-  Widget _field((String, String, String, bool) f) {
-    final (key, label, hint, _) = f;
+  Widget _field((String, String, String) f) {
+    final (key, label, hint) = f;
     return RcTextField(
       controller: _c[key]!,
       label: label,
       hint: hint,
       error: _errors[key],
-      keyboardType: key == 'pincode' ? TextInputType.number : key == 'mobile' ? TextInputType.phone : TextInputType.text,
-      capitalization: key == 'pincode' || key == 'mobile' ? TextCapitalization.none : TextCapitalization.words,
-      inputFormatters: key == 'pincode' ? [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)] : null,
+      keyboardType: key == 'mobile' ? TextInputType.phone : TextInputType.text,
+      capitalization: key == 'mobile' ? TextCapitalization.none : TextCapitalization.words,
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.rc;
-    final full = _fields.where((f) => !f.$4).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       Text('Save as', style: sans(12, weight: FontWeight.w700, color: c.mutedForeground)),
       const SizedBox(height: 8),
@@ -542,15 +542,18 @@ class _AddressFormState extends State<_AddressForm> {
           ),
       ]),
       const SizedBox(height: 16),
-      for (final f in full.take(5)) ...[_field(f), const SizedBox(height: 12)],
-      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(child: _field(_fields[5])),
-        const SizedBox(width: 12),
-        Expanded(child: _field(_fields[6])),
-      ]),
-      const SizedBox(height: 12),
-      _field(_fields[7]),
-      const SizedBox(height: 8),
+      AreaFields(societyId: _societyId, error: _errors['area'], onChanged: (id) => setState(() => _societyId = id)),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          onPressed: () {
+            Navigator.pop(context);
+            navigatorKey.currentState?.pushNamed('/area?listed=no');
+          },
+          child: const Text('My sector or society is not on the list'),
+        ),
+      ),
+      for (final f in _fields) ...[_field(f), const SizedBox(height: 12)],
       GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => setState(() => _isDefault = !_isDefault),

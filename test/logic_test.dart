@@ -11,8 +11,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'fake_backend.dart';
 
 Order _order({required DateTime date, OrderStatus status = OrderStatus.placed, DateTime? until}) => Order(
-      id: 'o1', number: 'RC1', date: date, items: const [OrderItem(productId: 'tomato', variantIndex: 0, qty: 1, price: 4500)],
-      subtotal: 4500, delivery: 2500, discount: 0, total: 7000, status: status, address: 'Home', payment: 'Cash on Delivery',
+      id: 'o1', number: '101', date: date, items: const [OrderItem(productId: 'tomato', variantIndex: 0, qty: 1, price: 4500)],
+      subtotal: 4500, delivery: 2500, discount: 0, total: 7000, status: status, address: 'Home', payment: 'UPI',
       addItemsUntil: until,
     );
 
@@ -54,7 +54,27 @@ void main() {
       expect(bill.productSavings, 2000);
       expect(bill.delivery, 2500);
       expect(bill.total, 10500);
-      expect(computeBill(const [BillLine(price: 4000, mrp: 5000, qty: 2)], freeDelivery: true).total, 8000);
+      expect(computeBill(const [BillLine(price: 4000, mrp: 5000, qty: 2)], adding: true).total, 8000);
+    });
+
+    test('handling fee and other charges are added once per order, never on added items', () {
+      final before = shopConfig;
+      addTearDown(() => shopConfig = before);
+      shopConfig = ShopConfig.fromJson({
+        ...(fixture('config') as Map).cast<String, dynamic>(),
+        'handlingFeePaise': 500,
+        'extraCharges': [{'name': 'Rain charge', 'amountPaise': 1000}],
+      });
+      const lines = [BillLine(price: 4000, mrp: 5000, qty: 2)];
+      expect(computeBill(lines).charges.map((c) => c.name), ['Handling fee', 'Rain charge']);
+      expect(computeBill(lines).total, 8000 + 2500 + 1500);
+      expect(computeBill(lines, adding: true).total, 8000);
+      expect(computeBill(const []).total, 0);
+    });
+
+    test('cash is never offered, even when an old server lists it', () {
+      expect(ShopConfig.fromJson({'paymentMethods': ['cod']}).paymentMethods, isEmpty);
+      expect(ShopConfig.fromJson({'paymentMethods': ['cod', 'upi']}).paymentMethods, ['upi']);
     });
 
     test('items can be added for 30 minutes after ordering, or until the server says', () {
@@ -140,7 +160,7 @@ void main() {
     test('offline answers: orders, coupons, products and fallback', () {
       final active = _order(date: DateTime.now(), status: OrderStatus.outForDelivery);
       final r = botReply('Where is my order?', orders: [active]);
-      expect(r.text, contains('RC1'));
+      expect(r.text, contains('101'));
       expect(r.links.first.route, '/track/o1');
       expect(botReply('track my order', orders: const []).text, contains('no orders yet'));
       expect(botReply('Offers & coupons', orders: const []).text, allOf(contains('FRESH50'), contains('ROCKS10'), contains('FIRST100')));
@@ -175,10 +195,13 @@ void main() {
       expect(s.bill.subtotal, 32500);
       expect(s.bill.delivery, 0);
       expect(s.bill.discount, 5000);
-      final id = await s.placeOrder('cod');
+      final id = await s.placeOrder('upi');
       final o = s.order(id)!;
       expect(o.total, 27500);
-      expect(o.number, startsWith('RC'));
+      expect(o.number, '101');
+      expect(s.needsPayment(id), isTrue);
+      await s.payOnline(id);
+      expect(s.needsPayment(id), isFalse);
       expect(o.items.first.name, isNotEmpty);
       expect(backend.orders.single['bill']['couponCode'], 'FRESH50');
       expect(s.cart, isEmpty);
@@ -196,14 +219,14 @@ void main() {
       final (s, backend) = await _signedIn();
       s.setQty('tomato', 0, 1);
       backend.loseNextReply = true;
-      await expectLater(s.placeOrder('cod'), throwsA(isA<ApiException>().having((e) => e.isNetwork, 'isNetwork', isTrue)));
+      await expectLater(s.placeOrder('upi'), throwsA(isA<ApiException>().having((e) => e.isNetwork, 'isNetwork', isTrue)));
       expect(backend.orders, hasLength(1));
-      final id = await s.placeOrder('cod');
+      final id = await s.placeOrder('upi');
       expect(backend.orders, hasLength(1));
       expect(backend.orders.single['id'], id);
       // The same basket bought again later is a new order.
       s.setQty('tomato', 0, 1);
-      expect(await s.placeOrder('cod'), isNot(id));
+      expect(await s.placeOrder('upi'), isNot(id));
       expect(backend.orders, hasLength(2));
     });
 
@@ -236,7 +259,8 @@ void main() {
     test('adding items to a fresh order: no delivery fee, no coupon, same order', () async {
       final (s, _) = await _signedIn();
       s.setQty('tomato', 0, 1);
-      final id = await s.placeOrder('cod');
+      final id = await s.placeOrder('upi');
+      await s.payOnline(id);
       final first = s.order(id)!;
       s.startAddItems(id);
       s.setQty('onion', 0, 1);
@@ -244,12 +268,45 @@ void main() {
       expect(s.bill.delivery, 0);
       final add = s.bill.total;
       final count = s.orders.length;
-      expect(await s.placeOrder('cod'), id);
+      expect(await s.placeOrder('upi'), id);
       expect(s.orders.length, count);
+      // The added items join the order only once they are paid.
+      expect(s.order(id)!.total, first.total);
+      expect(s.order(id)!.pendingAddition, add);
+      await s.payOnline(id);
+      expect(s.order(id)!.pendingAddition, isNull);
       expect(s.order(id)!.total, first.total + add);
       expect(s.order(id)!.items.length, 2);
       expect(s.order(id)!.items.last.addedLater, isTrue);
       expect(s.addToOrderId, isNull);
+    });
+
+    test('the delivery area is asked once and kept on the account', () async {
+      final (s, backend) = await _signedIn(withAddress: false);
+      expect(s.needsArea, isTrue);
+      await s.requestArea(const AreaRequest(sector: 'Sector 19', society: 'House 12', city: 'Faridabad'));
+      expect((s.needsArea, s.outsideArea), (false, true));
+      await s.loadAreas();
+      expect(findArea(s.areas, FakeBackend.societyId)!.sector.name, 'Sector 88');
+      await s.chooseArea(FakeBackend.societyId);
+      expect((s.needsArea, s.outsideArea), (false, false));
+      expect(backend.prefs['societyId'], FakeBackend.societyId);
+      final again = backend.store();
+      await again.restoreSession();
+      expect(again.needsArea, isFalse);
+    });
+
+    test('a refund lists every deduction', () async {
+      final (s, backend) = await _signedIn();
+      final o = backend.addOrder(status: 'cancelled', placedAt: DateTime.now());
+      o['refund'] = {
+        'paidPaise': 14900, 'amountPaise': 12300, 'status': 'sent',
+        'deductions': [{'name': 'Travelling charges', 'amountPaise': 2000}, {'name': 'Managing charges', 'amountPaise': 600}],
+      };
+      await s.loadOrders();
+      final r = s.order(o['id'] as String)!.refund!;
+      expect((r.paid, r.amount, r.sent), (14900, 12300, true));
+      expect(r.deductions.map((d) => d.amount), [2000, 600]);
     });
 
     test('old orders cannot take added items', () async {
@@ -268,6 +325,38 @@ void main() {
       expect(limit, greaterThan(0));
       s.setQty('tomato', 0, limit + 5);
       expect(s.getQty('tomato', 0), limit);
+    });
+
+    test('all pack sizes of a product share its stock', () async {
+      addTearDown(loadCatalogueFixtures);
+      final (s, _) = await _signedIn();
+      final said = <String>[];
+      s.onError = said.add;
+      stockLeft('tomato', 1000); // 250 g, 500 g and 1 kg packs
+      expect([for (var i = 0; i < 3; i++) s.maxQty('tomato', i)], [4, 2, 1]);
+      s.setQty('tomato', 1, 1);
+      expect([for (var i = 0; i < 3; i++) s.maxQty('tomato', i)], [2, 2, 0]);
+      s.addToCart('tomato', 2);
+      expect(s.getQty('tomato', 2), 0);
+      s.setQty('tomato', 0, 8);
+      expect(s.getQty('tomato', 0), 2);
+      s.addToCart('tomato', 0);
+      expect(s.getQty('tomato', 0), 2);
+      expect(said, List.filled(3, 'Out of stock. No more ${Catalogue.product('tomato')!.name} left'));
+    });
+
+    test('a cart that is over the stock is brought back when the stock is read again', () async {
+      final (s, _) = await _signedIn();
+      s.setQty('tomato', 0, 40);
+      final said = <String>[];
+      s.onError = said.add;
+      final items = Catalogue.products;
+      final p = Catalogue.product('tomato')!;
+      expect(items, isNotEmpty);
+      s.cart = [CartItem(productId: 'tomato', variantIndex: 0, qty: p.variants[0].maxQuantity + 5, variantId: p.variants[0].id)];
+      await s.reloadCatalogue();
+      expect(s.getQty('tomato', 0), s.maxQty('tomato', 0));
+      expect(said.single, contains(p.name));
     });
 
     test('wishlist, preferences and theme are saved on the server', () async {
@@ -300,7 +389,8 @@ void main() {
     test('addresses keep exactly one default', () async {
       final (s, _) = await _signedIn();
       final saved = await s.saveAddress(const Address(
-          id: '', label: 'Other', name: 'A', mobile: '98765 43210', house: '1', street: 'S', landmark: '', city: 'C', state: 'D', pincode: '110001', isDefault: true));
+          id: '', label: 'Other', name: 'A', mobile: '98765 43210', house: '1', street: 'S', landmark: '', city: 'C', state: 'D', pincode: '', isDefault: true, societyId: FakeBackend.societyId));
+      expect((saved.street, saved.pincode, saved.canDeliver), ('Green Heights, Sector 88', '', true));
       expect(s.addresses.where((a) => a.isDefault).single.id, saved.id);
       expect(await s.deleteAddress(saved.id), isTrue);
       expect(s.addresses.single.isDefault, isTrue);
@@ -318,7 +408,7 @@ void main() {
 
   group('online payment state', () {
     Map<String, dynamic> order(String status, List<Map<String, dynamic>> payments) =>
-        {'id': 'o1', 'number': 'RC10001', 'status': status, 'placedAt': '2026-12-13T09:00:00Z', 'items': [], 'bill': {'totalPaise': 4700}, 'payments': payments};
+        {'id': 'o1', 'number': '101', 'status': status, 'placedAt': '2026-12-13T09:00:00Z', 'items': [], 'bill': {'totalPaise': 4700}, 'payments': payments};
     test('UPI order waits for payment until it is paid', () {
       expect(Order.fromJson(order('placed', [{'method': 'upi', 'status': 'pending', 'forAddedItems': false}])).awaitingOnlinePayment, isTrue);
       expect(Order.fromJson(order('placed', [{'method': 'upi', 'status': 'paid', 'forAddedItems': false}])).awaitingOnlinePayment, isFalse);

@@ -10,7 +10,7 @@ class BotLink {
   const BotLink(this.label, this.route);
   final String label;
 
-  /// Named route to open, e.g. `/orders` or `/track/RC10482`.
+  /// Named route to open, e.g. `/orders` or `/track/101`.
   final String route;
 }
 
@@ -71,8 +71,8 @@ BotReply botReply(String message, {required List<Order> orders}) {
 
   if (_has(text, ['cancel'])) {
     return const BotReply(
-      'You can cancel an order before it is packed. Open the order from My Orders, or contact support right away.',
-      links: [BotLink('My Orders', '/orders'), BotLink('Help & Support', '/help')],
+      'To cancel an order, please contact our support team. They will tell you the refund amount; travelling and managing charges may be deducted.',
+      links: [BotLink('Help & Support', '/help')],
     );
   }
 
@@ -107,14 +107,14 @@ BotReply botReply(String message, {required List<Order> orders}) {
 
   if (_has(text, ['pay', 'upi', 'card', 'cod', 'cash', 'wallet'])) {
     return const BotReply(
-      'We accept UPI, debit/credit cards and Cash on Delivery. You can save your payment methods for faster checkout.',
+      'All orders are paid online: UPI, debit or credit card. We do not take cash on delivery.',
       links: [BotLink('Payment Settings', '/payments')],
     );
   }
 
   if (_has(text, ['address', 'location', 'pincode', 'area'])) {
     return const BotReply(
-      'You can add or change your delivery address any time. To change it after ordering, contact support before the order is packed.',
+      'We deliver to the sectors and societies you can choose in the address form. To change your address after ordering, contact support before the order is packed.',
       links: [BotLink('Saved Addresses', '/addresses')],
     );
   }

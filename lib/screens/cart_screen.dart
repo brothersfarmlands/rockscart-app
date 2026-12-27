@@ -79,7 +79,14 @@ class CartScreen extends StatelessWidget {
           ),
         ],
       ),
-      bottomBar: TotalButton(amount: bill.total, caption: 'TOTAL', label: 'Proceed to Checkout', chevron: true, onPressed: () => context.go('/checkout')),
+      bottomBar: TotalButton(amount: bill.total, caption: 'TOTAL', label: 'Proceed to Checkout', chevron: true, onPressed: () {
+        if (store.outsideArea) {
+          toast("We don't deliver in your area yet");
+          context.go('/area');
+        } else {
+          context.go('/checkout');
+        }
+      }),
       body: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -161,7 +168,13 @@ class CartScreen extends StatelessWidget {
                               Text('${formatINR(l.variant.price)} each', style: sans(11, color: c.mutedForeground)),
                             ]),
                           ),
-                          QuantityStepper(value: l.qty, width: 88, onChanged: (v) => store.setQty(l.productId, l.variantIndex, v)),
+                          QuantityStepper(
+                            value: l.qty,
+                            width: 88,
+                            max: store.maxQty(l.productId, l.variantIndex),
+                            onLimit: () => store.sayOutOfStock(l.productId, l.variantIndex),
+                            onChanged: (v) => store.setQty(l.productId, l.variantIndex, v),
+                          ),
                         ]),
                       ]),
                     ),

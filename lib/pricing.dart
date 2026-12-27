@@ -12,7 +12,9 @@ class ShopConfig {
     this.freeDeliveryMin = 19900,
     this.addItemsWindowMinutes = 30,
     this.maxQuantityPerItem = 50,
-    this.paymentMethods = const ['cod'],
+    this.paymentMethods = const [],
+    this.charges = const [],
+    this.deliveryTerms = '',
     this.popularSearches = const [],
     this.supportPhone,
     this.supportEmail,
@@ -21,21 +23,30 @@ class ShopConfig {
 
   final int deliveryFee, freeDeliveryMin, addItemsWindowMinutes, maxQuantityPerItem;
 
-  /// What checkout may offer: "cod", "upi", "card".
+  /// What checkout may offer: "upi", "card". Empty while the shop cannot take payments.
   final List<String> paymentMethods;
+
+  /// Handling fee and other charges added to each new order.
+  final List<Charge> charges;
+
+  /// Delivery terms written by the Super Admin; empty when there are none.
+  final String deliveryTerms;
   final List<String> popularSearches;
   final String? supportPhone, supportEmail;
   final String supportHours;
 
   factory ShopConfig.fromJson(Map<String, dynamic> j) {
     final support = (j['support'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final handling = (j['handlingFeePaise'] as num?)?.toInt() ?? 0;
     String? text(Object? v) => v is String && v.trim().isNotEmpty ? v.trim() : null;
     return ShopConfig(
       deliveryFee: (j['deliveryFeePaise'] as num?)?.toInt() ?? 2500,
       freeDeliveryMin: (j['freeDeliveryMinPaise'] as num?)?.toInt() ?? 19900,
       addItemsWindowMinutes: (j['addItemsWindowMinutes'] as num?)?.toInt() ?? 30,
       maxQuantityPerItem: (j['maxQuantityPerItem'] as num?)?.toInt() ?? 50,
-      paymentMethods: ((j['paymentMethods'] as List?) ?? const ['cod']).cast<String>(),
+      paymentMethods: [for (final m in (j['paymentMethods'] as List?) ?? const []) if (paymentMethodNames.containsKey(m)) m as String],
+      charges: [if (handling > 0) Charge('Handling fee', handling), ...Charge.list(j['extraCharges']).where((c) => c.amount > 0)],
+      deliveryTerms: text(j['deliveryTerms']) ?? '',
       popularSearches: ((j['popularSearches'] as List?) ?? const []).cast<String>(),
       supportPhone: text(support['phone']),
       supportEmail: text(support['email']),
@@ -133,22 +144,26 @@ class Bill {
     required this.delivery,
     required this.discount,
     required this.itemCount,
+    this.charges = const [],
   });
   final int subtotal, mrpTotal, delivery, discount, itemCount;
+  final List<Charge> charges;
 
   int get productSavings => mrpTotal - subtotal;
   int get total {
-    final t = subtotal + delivery - discount;
+    final t = subtotal + delivery + charges.fold<int>(0, (s, c) => s + c.amount) - discount;
     return t < 0 ? 0 : t;
   }
 }
 
-Bill computeBill(List<BillLine> lines, {Coupon? coupon, bool freeDelivery = false}) {
+/// [adding]: the lines join an earlier order, so the delivery fee and other charges are not taken again.
+Bill computeBill(List<BillLine> lines, {Coupon? coupon, bool adding = false}) {
   final subtotal = lines.fold<int>(0, (s, l) => s + l.price * l.qty);
   return Bill(
     subtotal: subtotal,
     mrpTotal: lines.fold<int>(0, (s, l) => s + l.mrp * l.qty),
-    delivery: freeDelivery ? 0 : deliveryFee(subtotal),
+    delivery: adding ? 0 : deliveryFee(subtotal),
+    charges: adding || subtotal == 0 ? const [] : shopConfig.charges,
     discount: couponDiscount(coupon, subtotal),
     itemCount: lines.fold<int>(0, (s, l) => s + l.qty),
   );
@@ -165,4 +180,4 @@ String formatINR(int paise) {
 }
 
 /// Display names for payment-method codes.
-const Map<String, String> paymentMethodNames = {'cod': 'Cash on Delivery', 'upi': 'UPI', 'card': 'Card'};
+const Map<String, String> paymentMethodNames = {'upi': 'UPI', 'card': 'Card'};

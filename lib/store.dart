@@ -64,6 +64,18 @@ class Store extends ChangeNotifier {
   /// Order the cart is being added to, while its add-items window is open.
   String? addToOrderId;
   List<Address> addresses = [];
+
+  /// Sectors and societies we deliver to; loaded when they are first needed.
+  List<Sector> areas = [];
+
+  /// The society the customer picked after signing in.
+  String? societyId;
+
+  /// The customer said their society is not on the list: they can look around but not order.
+  bool areaNotListed = false;
+
+  /// What they told us about where they live, so the shop can start delivering there.
+  AreaRequest? areaRequest;
   String? selectedAddressId;
   List<Order> orders = [];
   List<PaymentMethod> payments = [];
@@ -90,6 +102,7 @@ class Store extends ChangeNotifier {
       addToOrderId = j['addToOrderId'] as String?;
       selectedAddressId = j['selectedAddressId'] as String?;
       payments = list('payments', PaymentMethod.fromJson);
+      areaNotListed = j['areaNotListed'] == true;
     } catch (_) {
       // Ignore corrupt storage and keep the defaults.
     }
@@ -102,6 +115,7 @@ class Store extends ChangeNotifier {
         'couponCode': couponCode,
         'addToOrderId': addToOrderId,
         'selectedAddressId': selectedAddressId,
+        'areaNotListed': areaNotListed,
         'payments': payments.map((p) => p.toJson()).toList(),
       };
 
@@ -187,6 +201,8 @@ class Store extends ChangeNotifier {
     _applyInbox((r[5] as Map).cast<String, dynamic>());
     if (selectedAddressId != null && !addresses.any((a) => a.id == selectedAddressId)) selectedAddressId = null;
     _changed();
+    unawaited(pingLive());
+    if (societyId != null && addresses.isEmpty) loadAreas().ignore(); // for [areaName]
     unawaited(Push.register(
       (token) async => api.put('/me/devices', {'token': token, 'platform': 'android'}),
       onMessage: (m) {
@@ -203,7 +219,20 @@ class Store extends ChangeNotifier {
   /// Opens the order a tapped notification is about (set by the app shell).
   void Function(String? orderId)? onPushOpened;
 
+  /// Tells the shop this customer has it open ("Customers live now"). Sent once a minute by the app.
+  Future<void> pingLive() async {
+    if (user == null) return;
+    try {
+      await api.post('/me/live');
+    } catch (_) {
+      // Only a counter: never worth a message.
+    }
+  }
+
   void _applyPrefs(Map<String, dynamic> p) {
+    societyId = p['societyId'] as String?;
+    areaRequest = AreaRequest.fromJson(p['areaRequest']);
+    if (societyId == null && areaRequest != null) areaNotListed = true;
     prefs = {for (final e in _prefFields.entries) e.key: p[e.value] as bool? ?? _defaultPrefs[e.key]!};
     final theme = p['theme'] == 'dark' ? ThemeMode.dark : ThemeMode.light;
     themeMode = theme;
@@ -218,7 +247,7 @@ class Store extends ChangeNotifier {
   Future<void> reloadCatalogue() async {
     try {
       await Catalogue.load(api);
-      notifyListeners();
+      _fitCart();
     } catch (_) {
       // Keep what we have.
     }
@@ -233,18 +262,57 @@ class Store extends ChangeNotifier {
     return 0;
   }
 
-  /// Most of one pack the cart may hold: the stock on hand, capped by the shop's per-item limit.
-  int maxQty(String productId, int variantIndex) {
+  /// Most of one pack the cart may hold: what the stock allows next to the product's other packs in the cart
+  /// (1 kg in stock is four 250 g packs, or two when a 500 g pack is in the cart), capped by the shop's per-item limit.
+  int maxQty(String productId, int variantIndex) => _maxQty(cart, productId, variantIndex);
+
+  static int _maxQty(List<CartItem> cart, String productId, int variantIndex) {
     final p = Catalogue.product(productId);
     if (p == null || variantIndex < 0 || variantIndex >= p.variants.length) return 0;
-    return min(p.variants[variantIndex].maxQuantity, shopConfig.maxQuantityPerItem);
+    final v = p.variants[variantIndex];
+    final most = min(v.maxQuantity, shopConfig.maxQuantityPerItem);
+    if (p.available == null || v.stockUsage == 0) return most;
+    var left = p.available!;
+    for (final c in cart) {
+      if (c.productId == productId && c.variantIndex != variantIndex && c.variantIndex < p.variants.length) {
+        left -= p.variants[c.variantIndex].stockUsage * c.qty;
+      }
+    }
+    return max(0, min(most, left ~/ v.stockUsage));
+  }
+
+  /// Someone else may have bought the last packs: brings the cart back to what is in stock and says so.
+  void _fitCart() {
+    final fitted = <CartItem>[];
+    final changed = <String>{};
+    for (final c in cart) {
+      final p = Catalogue.product(c.productId);
+      final qty = p == null ? c.qty : min(c.qty, _maxQty(fitted, c.productId, c.variantIndex));
+      if (qty > 0) fitted.add(c.withQty(qty));
+      if (qty < c.qty) changed.add(p!.name);
+    }
+    if (changed.isEmpty) return notifyListeners();
+    cart = fitted;
+    _changed();
+    onError?.call('${changed.join(', ')}: less in stock now, so we changed your cart');
+  }
+
+  /// Shown when the stock allows no more of a pack.
+  void sayOutOfStock(String productId, int variantIndex) {
+    final p = Catalogue.product(productId);
+    final perOrder = p != null && variantIndex < p.variants.length && maxQty(productId, variantIndex) >= shopConfig.maxQuantityPerItem;
+    onError?.call(perOrder
+        ? 'You can order up to ${shopConfig.maxQuantityPerItem} of this pack'
+        : 'Out of stock. No more ${p?.name ?? 'of this item'} left');
   }
 
   void setQty(String productId, int variantIndex, int qty) {
     bool same(CartItem c) => c.productId == productId && c.variantIndex == variantIndex;
+    final now = getQty(productId, variantIndex);
     final limit = maxQty(productId, variantIndex);
-    if (qty > limit && qty > getQty(productId, variantIndex)) {
-      onError?.call(limit == 0 ? 'This item is out of stock' : 'Only $limit of this item can be ordered');
+    if (qty > limit && qty > now) {
+      sayOutOfStock(productId, variantIndex);
+      if (limit <= now) return;
       qty = limit;
     }
     if (qty <= 0) {
@@ -301,7 +369,7 @@ class Store extends ChangeNotifier {
   /// The bill shown in the app. The server works it out again when the order is placed.
   Bill get bill {
     final adding = addOnOrder != null;
-    return computeBill(_billLines, coupon: adding ? null : coupon, freeDelivery: adding);
+    return computeBill(_billLines, coupon: adding ? null : coupon, adding: adding);
   }
 
   List<Map<String, dynamic>> get _orderItems => [
@@ -344,6 +412,46 @@ class Store extends ChangeNotifier {
     }
   }
 
+  // ---- Delivery area --------------------------------------------------------
+
+  /// Fetches the delivery list. Throws [ApiException] when it can't be loaded and there is no earlier list.
+  Future<void> loadAreas() async {
+    try {
+      final r = await api.get('/delivery-areas') as List;
+      areas = r.map((e) => Sector.fromJson((e as Map).cast<String, dynamic>())).toList();
+      notifyListeners();
+    } catch (_) {
+      if (areas.isEmpty) rethrow;
+    }
+  }
+
+  /// The chosen area as shown in the header, before there is a saved address.
+  String? get areaName {
+    final a = findArea(areas, societyId);
+    return a == null ? null : '${a.society.name}, ${a.sector.name}';
+  }
+
+  bool get _hasDeliveryAddress => addresses.any((a) => a.canDeliver);
+
+  /// Ask for the sector and society: nothing was chosen yet and no saved address is on the list.
+  bool get needsArea => user != null && societyId == null && !areaNotListed && !_hasDeliveryAddress;
+
+  /// Looking around only, because we don't deliver there yet.
+  bool get outsideArea => user != null && areaNotListed && !_hasDeliveryAddress;
+
+  Future<void> chooseArea(String id) async {
+    await _patchPrefs({'societyId': id});
+    areaNotListed = false;
+    _changed();
+  }
+
+  /// Tells the shop where this customer lives. Throws [ApiException] when it is refused.
+  Future<void> requestArea(AreaRequest where) async {
+    areaRequest = AreaRequest.fromJson(await api.put('/me/area-request', where.toApi()));
+    areaNotListed = true;
+    _changed();
+  }
+
   // ---- Addresses ----------------------------------------------------------
 
   Address? get defaultAddress {
@@ -370,6 +478,7 @@ class Store extends ChangeNotifier {
     final body = address.toApi();
     final r = address.id.isEmpty ? await api.post('/me/addresses', body) : await api.put('/me/addresses/${address.id}', body);
     final saved = Address.fromJson((r as Map).cast<String, dynamic>());
+    areaNotListed = false;
     await _reloadAddresses();
     return saved;
   }
@@ -413,7 +522,7 @@ class Store extends ChangeNotifier {
 
   Order _one(Object? json) => Order.fromJson((json as Map).cast<String, dynamic>(), variantIndex: Catalogue.variantIndex, media: api.media);
 
-  /// Finds an order by its id or its number ("RC10482").
+  /// Finds an order by its id or its number ("101").
   Order? order(String id) {
     for (final o in orders) {
       if (o.id == id || o.number == id) return o;
@@ -475,7 +584,8 @@ class Store extends ChangeNotifier {
   }
 
   /// Places the cart as an order and returns its id. Inside the add-items window the cart
-  /// joins the earlier order instead. [paymentMethod] is "cod", "upi" or "card".
+  /// joins the earlier order instead. [paymentMethod] is "upi" or "card".
+  /// The order still has to be paid with [payOnline] when [needsPayment] says so.
   /// Throws [ApiException] when the server refuses (stock, coupon, address…).
   Future<String> placeOrder(String paymentMethod) async {
     final items = _orderItems;
@@ -499,25 +609,23 @@ class Store extends ChangeNotifier {
     couponCode = null;
     addToOrderId = null;
     _changed();
+    unawaited(reloadCatalogue()); // the packs just ordered are no longer in stock
     return placed.id;
   }
 
-  /// Pays an order placed with UPI/card through Razorpay, then refreshes it from the server.
+  /// The order, or items added to it, still wait for the money.
+  bool needsPayment(String orderId) {
+    final o = order(orderId);
+    return o != null && (o.awaitingOnlinePayment || o.pendingAddition != null);
+  }
+
+  /// Pays an order, or the items added to it, through Razorpay, then refreshes it from the server.
   /// Throws [ApiException] when the payment did not complete.
   Future<void> payOnline(String orderId) async {
     try {
       await OnlinePayment(api).pay(orderId, phone: user?.phone.replaceAll(' ', ''), email: user?.email, name: user?.name);
     } finally {
       await loadOrder(orderId);
-    }
-  }
-
-  /// Cancels an order that has not been packed yet.
-  Future<void> cancelOrder(String id) async {
-    try {
-      _putOrder(_one(await api.post('/orders/$id/cancel')));
-    } catch (e) {
-      _report(e);
     }
   }
 
@@ -544,7 +652,11 @@ class Store extends ChangeNotifier {
         continue;
       }
       final i = next.indexWhere((c) => c.productId == it.productId && c.variantIndex == vi);
-      final limit = maxQty(it.productId, vi);
+      final limit = _maxQty(next, it.productId, vi);
+      if (limit == 0) {
+        skipped++;
+        continue;
+      }
       if (i >= 0) {
         next[i] = next[i].withQty(min(next[i].qty + it.qty, limit));
       } else {
@@ -653,6 +765,9 @@ class Store extends ChangeNotifier {
     inbox = [];
     unreadCount = 0;
     addToOrderId = null;
+    societyId = null;
+    areaNotListed = false;
+    areaRequest = null;
     prefs = Map.of(_defaultPrefs);
     _changed();
   }

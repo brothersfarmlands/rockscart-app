@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -33,14 +35,17 @@ class _ProductScreenState extends State<ProductScreen> {
     final store = context.watch<Store>();
     final v = product.variants[_vi];
     final inCart = store.getQty(product.id, _vi);
+    // How many more of this pack fit in the cart.
+    final room = max(0, store.maxQty(product.id, _vi) - inCart);
+    final qty = min(_qty, max(1, room));
     final category = Catalogue.category(product.category);
     final varieties = Catalogue.varieties(product.id);
     final varietyIds = varieties.products.map((p) => p.id).toSet();
     final related = Catalogue.byCategory(product.category).where((p) => p.id != product.id && !varietyIds.contains(p.id)).toList();
 
     void add() {
-      store.setQty(product.id, _vi, inCart + _qty);
-      toast('$_qty × ${product.name} (${v.label}) added', actionLabel: 'View cart', onAction: () => navigatorKey.currentState?.pushNamed('/cart'));
+      store.setQty(product.id, _vi, inCart + qty);
+      toast('$qty × ${product.name} (${v.label}) added', actionLabel: 'View cart', onAction: () => navigatorKey.currentState?.pushNamed('/cart'));
     }
 
     return RcPage(
@@ -50,9 +55,20 @@ class _ProductScreenState extends State<ProductScreen> {
       bottomBar: Column(mainAxisSize: MainAxisSize.min, children: [
         if (product.inStock)
           Row(children: [
-            QuantityStepper(value: _qty, large: true, width: 128, onChanged: (n) => setState(() => _qty = n < 1 ? 1 : n)),
+            QuantityStepper(
+              value: qty,
+              large: true,
+              width: 128,
+              max: room,
+              onLimit: () => store.sayOutOfStock(product.id, _vi),
+              onChanged: (n) => setState(() => _qty = n < 1 ? 1 : n),
+            ),
             const SizedBox(width: 12),
-            Expanded(child: RcButton(label: 'Add · ${formatINR(v.price * _qty)}', icon: Icons.shopping_bag_outlined, expand: true, onPressed: add)),
+            Expanded(
+              child: room == 0
+                  ? RcButton(label: 'Out of stock', kind: RcButtonKind.grey, expand: true, onPressed: () => store.sayOutOfStock(product.id, _vi))
+                  : RcButton(label: 'Add · ${formatINR(v.price * qty)}', icon: Icons.shopping_bag_outlined, expand: true, onPressed: add),
+            ),
           ])
         else
           const RcButton(label: 'Currently out of stock', kind: RcButtonKind.soft, expand: true, onPressed: null),

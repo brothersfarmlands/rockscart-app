@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rockscart/app.dart';
 import 'package:rockscart/store.dart';
+import 'package:rockscart/widgets/product_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_backend.dart';
@@ -90,7 +91,7 @@ void main() {
   const routes = [
     '/login', '/otp?phone=9876543210', '/otp?phone=9876543210&dev=123456', '/home', '/categories', '/category/vegetables',
     '/category/fruits?sub=citrus', '/category/pulses', '/category/rice', '/product/tomato', '/product/mustardoil', '/search',
-    '/search?q=dal', '/search?q=zzzz', '/cart', '/checkout', '/order-success/ACTIVE', '/track/ACTIVE', '/track/DELIVERED',
+    '/search?q=dal', '/search?q=zzzz', '/cart', '/checkout', '/area', '/order-success/ACTIVE', '/track/ACTIVE', '/track/DELIVERED',
     '/track/NOPE', '/orders', '/deals', '/profile', '/wishlist', '/addresses', '/payments', '/notifications', '/alerts', '/privacy',
     '/about', '/share', '/help', '/chat', '/nowhere',
   ];
@@ -232,7 +233,7 @@ void main() {
     expect(find.text('Delivery address'), findsOneWidget);
     final total = store.bill.total;
     expect(store.bill.delivery, 2500);
-    await tester.tap(find.text('Place Order'));
+    await tester.tap(find.text('Pay and Order'));
     await _settle(tester);
     await _settle(tester);
     expect(find.text('Order placed!'), findsOneWidget);
@@ -258,11 +259,134 @@ void main() {
     Navigator.of(tester.element(find.byType(Scaffold).first)).pushNamed('/checkout');
     await _settle(tester);
     expect(find.text('Delivery address'), findsNothing);
-    await tester.tap(find.text('Add to Order'));
+    await tester.tap(find.text('Pay and Add'));
     await _settle(tester);
     await _settle(tester);
     expect(store.orders.first.id, order.id);
     expect(store.orders.first.total, total + extra);
+    await _close(tester);
+  });
+
+  testWidgets('an order needs an email and a society; an old address is completed first', (tester) async {
+    final w = _World();
+    w.backend.profile['email'] = null;
+    w.backend.addresses.clear();
+    w.backend.addAddress(old: true);
+    final store = await _open(tester, '/checkout', world: w, prepare: (s) => s.setQty('tomato', 1, 2));
+    await _settle(tester);
+    expect(find.text('Choose your sector and society to deliver here'), findsOneWidget);
+    final before = store.orders.length;
+
+    await tester.tap(find.text('Pay and Order'));
+    await _settle(tester);
+    expect(find.text('Choose your sector'), findsOneWidget);
+    await tester.tap(find.text('Choose your sector'));
+    await _settle(tester);
+    await tester.tap(find.text('Sector 88'));
+    await _settle(tester);
+    await tester.tap(find.text('Choose your society'));
+    await _settle(tester);
+    await tester.tap(find.text('Green Heights'));
+    await _settle(tester);
+    await tester.ensureVisible(find.text('Save address'));
+    await tester.pump();
+    await tester.tap(find.text('Save address'));
+    await _settle(tester);
+    expect(store.selectedAddress?.canDeliver, isTrue);
+    expect(store.selectedAddress?.street, 'Green Heights, Sector 88');
+    expect(store.orders.length, before);
+
+    await tester.tap(find.text('Pay and Order'));
+    await _settle(tester);
+    expect(find.text('Add your email'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'asha@example.com');
+    await tester.pump();
+    await tester.tap(find.text('Save email'));
+    await _settle(tester);
+    await _settle(tester);
+    expect(store.user?.email, 'asha@example.com');
+    expect(find.text('Order placed!'), findsOneWidget);
+    expect(store.needsPayment(store.orders.first.id), isFalse);
+    await _close(tester);
+  });
+
+  testWidgets('a new customer picks sector and society, or looks around', (tester) async {
+    final w = _World()..backend.profile['name'] = '';
+    w.backend.addresses.clear();
+    final store = await _open(tester, '/home', world: w);
+    await _settle(tester);
+    expect(find.text('Where should we deliver?'), findsOneWidget);
+    await tester.tap(find.text('My sector or society is not on the list'));
+    await _settle(tester);
+    expect(find.text("We don't deliver in your area yet"), findsOneWidget);
+    expect(find.text('Look around the shop'), findsNothing);
+    await tester.enterText(find.widgetWithText(TextField, 'Full name'), 'Meera Joshi');
+    await tester.enterText(find.widgetWithText(TextField, 'Sector 19'), 'Sector 21');
+    await tester.enterText(find.widgetWithText(TextField, 'House 12, near the market'), 'House 5');
+    await tester.pump();
+    await tester.tap(find.text('Send my location'));
+    await _settle(tester);
+    await _settle(tester);
+    expect(w.backend.prefs['areaRequest'], {'sector': 'Sector 21', 'society': 'House 5', 'city': 'Faridabad'});
+    expect(store.user?.name, 'Meera Joshi');
+    expect(find.text('House 5, Sector 21, Faridabad'), findsOneWidget);
+    await tester.tap(find.text('Look around the shop'));
+    await _settle(tester);
+    expect(store.outsideArea, isTrue);
+    expect(find.text("We don't deliver here yet"), findsOneWidget);
+    await tester.runAsync(() => store.chooseArea(FakeBackend.societyId));
+    await _settle(tester);
+    expect(find.textContaining('Green Heights, Sector 88', findRichText: true), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('with 1 kg left, + stops at four 250 g packs, turns grey and says out of stock', (tester) async {
+    addTearDown(loadCatalogueFixtures);
+    stockLeft('tomato', 1000);
+    final store = await _open(tester, '/cart', prepare: (s) => s.setQty('tomato', 0, 3));
+    await _settle(tester);
+    final plus = find.bySemanticsLabel('Increase quantity').first;
+    await tester.tap(plus);
+    await tester.pump();
+    expect(store.getQty('tomato', 0), 4);
+    expect(find.textContaining('Out of stock'), findsNothing);
+    final stepper = tester.widget<QuantityStepper>(find.byType(QuantityStepper).first);
+    expect(stepper.value, stepper.max);
+    await tester.tap(plus);
+    await tester.pump();
+    expect(store.getQty('tomato', 0), 4);
+    expect(find.textContaining('Out of stock'), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('closing the payment screen leaves the order unpaid with a way to pay', (tester) async {
+    final w = _World()..backend.payNow = false;
+    final store = await _open(tester, '/checkout', world: w, prepare: (s) => s.setQty('tomato', 1, 2));
+    await _settle(tester);
+    await tester.tap(find.text('Pay and Order'));
+    await _settle(tester);
+    await _settle(tester);
+    final id = store.orders.first.id;
+    expect(find.text('Order placed!'), findsNothing);
+    expect(store.needsPayment(id), isTrue);
+    expect(find.textContaining('close automatically after 30 minutes'), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('a cancelled order shows the refund; an active one says to contact support', (tester) async {
+    final w = _World();
+    final o = w.backend.addOrder(status: 'cancelled', placedAt: DateTime.now());
+    o['refund'] = {'paidPaise': 14900, 'amountPaise': 12300, 'status': 'pending', 'deductions': [{'name': 'Travelling charges', 'amountPaise': 2600}]};
+    await _open(tester, '/track/${o['id']}', world: w);
+    await _settle(tester);
+    await tester.scrollUntilVisible(find.text('Refund to you'), 200);
+    expect(find.text('Travelling charges'), findsOneWidget);
+    expect(find.text('₹123'), findsOneWidget);
+    await _close(tester);
+    await _open(tester, '/track/${w.active}', world: w);
+    await _settle(tester);
+    await tester.scrollUntilVisible(find.text('Contact support'), 200);
+    expect(find.text('Cancel order'), findsNothing);
     await _close(tester);
   });
 

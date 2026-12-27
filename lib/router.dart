@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'screens/about_screen.dart';
 import 'screens/addresses_screen.dart';
 import 'screens/alerts_screen.dart';
+import 'screens/area_screen.dart';
 import 'screens/cart_screen.dart';
 import 'screens/categories_screen.dart';
 import 'screens/category_screen.dart';
@@ -62,6 +63,7 @@ Route<dynamic> onGenerateRoute(RouteSettings settings) {
     'profile' => const ProfileScreen(),
     'wishlist' => const WishlistScreen(),
     'addresses' => const AddressesScreen(),
+    'area' => AreaScreen(notListed: uri.queryParameters['listed'] == 'no'),
     'payments' => const PaymentsScreen(),
     'notifications' => const NotificationsScreen(),
     'alerts' => const AlertsScreen(),
