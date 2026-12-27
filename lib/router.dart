@@ -63,7 +63,7 @@ Route<dynamic> onGenerateRoute(RouteSettings settings) {
     'profile' => const ProfileScreen(),
     'wishlist' => const WishlistScreen(),
     'addresses' => const AddressesScreen(),
-    'area' => const AreaScreen(),
+    'area' => AreaScreen(notListed: uri.queryParameters['listed'] == 'no'),
     'payments' => const PaymentsScreen(),
     'notifications' => const NotificationsScreen(),
     'alerts' => const AlertsScreen(),

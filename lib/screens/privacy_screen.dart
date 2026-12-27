@@ -141,7 +141,7 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
             title: 'Privacy Policy',
             icon: Icons.verified_user_outlined,
             paragraphs: [
-              'RocksCart collects only the information needed to deliver your orders: your name, mobile number, email, delivery addresses and order history.',
+              'RocksCart collects only the information needed to deliver your orders: your name, mobile number, email, delivery addresses and order history. If we do not deliver to you yet, it also keeps the area you tell us, so that we can contact you when we do.',
               'We never sell your personal data. Payment details are processed by RBI-compliant partners and are never stored on our servers.',
               'You can delete your account and data at any time from this screen. Full policy: rockscart.com/privacy',
             ],

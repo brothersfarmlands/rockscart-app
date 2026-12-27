@@ -100,7 +100,10 @@ class _LivePingState extends State<_LivePing> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final visible = state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
-    if (visible && !_visible) unawaited(widget.store.pingLive());
+    if (visible && !_visible) {
+      unawaited(widget.store.pingLive());
+      unawaited(widget.store.reloadCatalogue()); // prices and stock may have changed meanwhile
+    }
     _visible = visible;
   }
 

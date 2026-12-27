@@ -12,35 +12,45 @@ import 'common.dart';
 import 'responsive.dart';
 
 class QuantityStepper extends StatelessWidget {
-  const QuantityStepper({super.key, required this.value, required this.onChanged, this.large = false, this.max = 20, this.width});
+  const QuantityStepper({super.key, required this.value, required this.onChanged, required this.max, required this.onLimit, this.large = false, this.width});
   final int value;
   final ValueChanged<int> onChanged;
-  final bool large;
+
+  /// At [max] the + side turns grey, and tapping it calls [onLimit] to say why.
   final int max;
+  final VoidCallback onLimit;
+  final bool large;
   final double? width;
 
   @override
   Widget build(BuildContext context) {
     final c = context.rc;
     final h = large ? 48.0 : 32.0;
-    Widget button(IconData icon, String label, VoidCallback? onTap) => Semantics(
+    final full = value >= max;
+    Widget button(IconData icon, String label, VoidCallback onTap, {bool grey = false}) => Semantics(
           button: true,
           label: label,
           excludeSemantics: true,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
-            child: SizedBox(width: h, height: h, child: Icon(icon, size: 17, color: c.onLeaf.withValues(alpha: onTap == null ? 0.5 : 1))),
+            child: Container(
+              width: h,
+              height: h,
+              color: grey ? c.greyed : null,
+              child: Icon(icon, size: 17, color: grey ? c.mutedForeground : c.onLeaf),
+            ),
           ),
         );
     return Container(
       width: width,
       height: h,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(color: c.leaf, borderRadius: BorderRadius.circular(large ? 16 : 8)),
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, mainAxisSize: width == null ? MainAxisSize.min : MainAxisSize.max, children: [
         button(Icons.remove_rounded, 'Decrease quantity', () => onChanged(value - 1)),
         Flexible(child: Text('$value', maxLines: 1, style: sans(large ? 16 : 14, weight: FontWeight.w800, color: c.onLeaf))),
-        button(Icons.add_rounded, 'Increase quantity', value >= max ? null : () => onChanged(value + 1)),
+        button(Icons.add_rounded, 'Increase quantity', full ? onLimit : () => onChanged(value + 1), grey: full),
       ]),
     );
   }
@@ -59,9 +69,13 @@ class AddToCartButton extends StatelessWidget {
     final store = context.watch<Store>();
     final product = Catalogue.product(productId);
     final qty = store.getQty(productId, variantIndex);
+    final limit = store.maxQty(productId, variantIndex);
     Widget child;
     if (product != null && !product.inStock) {
       child = const RcButton(label: 'Sold out', onPressed: null, kind: RcButtonKind.soft, size: RcButtonSize.pill, width: 76);
+    } else if (qty == 0 && limit == 0) {
+      // This pack is sold out, or the other packs in the cart already take all the stock.
+      child = RcButton(label: 'Add', kind: RcButtonKind.grey, size: RcButtonSize.pill, width: 76, onPressed: () => store.sayOutOfStock(productId, variantIndex));
     } else if (qty == 0) {
       child = RcButton(
         label: 'Add',
@@ -74,7 +88,13 @@ class AddToCartButton extends StatelessWidget {
         },
       );
     } else {
-      child = QuantityStepper(value: qty, width: 76, onChanged: (v) => store.setQty(productId, variantIndex, v));
+      child = QuantityStepper(
+        value: qty,
+        width: 76,
+        max: limit,
+        onLimit: () => store.sayOutOfStock(productId, variantIndex),
+        onChanged: (v) => store.setQty(productId, variantIndex, v),
+      );
     }
     if (!shadow) return child;
     return DecoratedBox(decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), boxShadow: c.cardShadow), child: child);

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rockscart/app.dart';
 import 'package:rockscart/store.dart';
+import 'package:rockscart/widgets/product_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_backend.dart';
@@ -310,7 +311,7 @@ void main() {
   });
 
   testWidgets('a new customer picks sector and society, or looks around', (tester) async {
-    final w = _World();
+    final w = _World()..backend.profile['name'] = '';
     w.backend.addresses.clear();
     final store = await _open(tester, '/home', world: w);
     await _settle(tester);
@@ -318,6 +319,17 @@ void main() {
     await tester.tap(find.text('My sector or society is not on the list'));
     await _settle(tester);
     expect(find.text("We don't deliver in your area yet"), findsOneWidget);
+    expect(find.text('Look around the shop'), findsNothing);
+    await tester.enterText(find.widgetWithText(TextField, 'Full name'), 'Meera Joshi');
+    await tester.enterText(find.widgetWithText(TextField, 'Sector 19'), 'Sector 21');
+    await tester.enterText(find.widgetWithText(TextField, 'House 12, near the market'), 'House 5');
+    await tester.pump();
+    await tester.tap(find.text('Send my location'));
+    await _settle(tester);
+    await _settle(tester);
+    expect(w.backend.prefs['areaRequest'], {'sector': 'Sector 21', 'society': 'House 5', 'city': 'Faridabad'});
+    expect(store.user?.name, 'Meera Joshi');
+    expect(find.text('House 5, Sector 21, Faridabad'), findsOneWidget);
     await tester.tap(find.text('Look around the shop'));
     await _settle(tester);
     expect(store.outsideArea, isTrue);
@@ -325,6 +337,25 @@ void main() {
     await tester.runAsync(() => store.chooseArea(FakeBackend.societyId));
     await _settle(tester);
     expect(find.textContaining('Green Heights, Sector 88', findRichText: true), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('with 1 kg left, + stops at four 250 g packs, turns grey and says out of stock', (tester) async {
+    addTearDown(loadCatalogueFixtures);
+    stockLeft('tomato', 1000);
+    final store = await _open(tester, '/cart', prepare: (s) => s.setQty('tomato', 0, 3));
+    await _settle(tester);
+    final plus = find.bySemanticsLabel('Increase quantity').first;
+    await tester.tap(plus);
+    await tester.pump();
+    expect(store.getQty('tomato', 0), 4);
+    expect(find.textContaining('Out of stock'), findsNothing);
+    final stepper = tester.widget<QuantityStepper>(find.byType(QuantityStepper).first);
+    expect(stepper.value, stepper.max);
+    await tester.tap(plus);
+    await tester.pump();
+    expect(store.getQty('tomato', 0), 4);
+    expect(find.textContaining('Out of stock'), findsOneWidget);
     await _close(tester);
   });
 

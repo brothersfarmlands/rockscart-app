@@ -284,7 +284,7 @@ void main() {
     test('the delivery area is asked once and kept on the account', () async {
       final (s, backend) = await _signedIn(withAddress: false);
       expect(s.needsArea, isTrue);
-      s.markAreaNotListed();
+      await s.requestArea(const AreaRequest(sector: 'Sector 19', society: 'House 12', city: 'Faridabad'));
       expect((s.needsArea, s.outsideArea), (false, true));
       await s.loadAreas();
       expect(findArea(s.areas, FakeBackend.societyId)!.sector.name, 'Sector 88');
@@ -325,6 +325,38 @@ void main() {
       expect(limit, greaterThan(0));
       s.setQty('tomato', 0, limit + 5);
       expect(s.getQty('tomato', 0), limit);
+    });
+
+    test('all pack sizes of a product share its stock', () async {
+      addTearDown(loadCatalogueFixtures);
+      final (s, _) = await _signedIn();
+      final said = <String>[];
+      s.onError = said.add;
+      stockLeft('tomato', 1000); // 250 g, 500 g and 1 kg packs
+      expect([for (var i = 0; i < 3; i++) s.maxQty('tomato', i)], [4, 2, 1]);
+      s.setQty('tomato', 1, 1);
+      expect([for (var i = 0; i < 3; i++) s.maxQty('tomato', i)], [2, 2, 0]);
+      s.addToCart('tomato', 2);
+      expect(s.getQty('tomato', 2), 0);
+      s.setQty('tomato', 0, 8);
+      expect(s.getQty('tomato', 0), 2);
+      s.addToCart('tomato', 0);
+      expect(s.getQty('tomato', 0), 2);
+      expect(said, List.filled(3, 'Out of stock. No more ${Catalogue.product('tomato')!.name} left'));
+    });
+
+    test('a cart that is over the stock is brought back when the stock is read again', () async {
+      final (s, _) = await _signedIn();
+      s.setQty('tomato', 0, 40);
+      final said = <String>[];
+      s.onError = said.add;
+      final items = Catalogue.products;
+      final p = Catalogue.product('tomato')!;
+      expect(items, isNotEmpty);
+      s.cart = [CartItem(productId: 'tomato', variantIndex: 0, qty: p.variants[0].maxQuantity + 5, variantId: p.variants[0].id)];
+      await s.reloadCatalogue();
+      expect(s.getQty('tomato', 0), s.maxQty('tomato', 0));
+      expect(said.single, contains(p.name));
     });
 
     test('wishlist, preferences and theme are saved on the server', () async {

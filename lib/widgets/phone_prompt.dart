@@ -10,11 +10,11 @@ import 'common.dart';
 
 /// Asks a signed-in customer without a mobile number (Google sign-in) to add and verify one.
 /// Returns true once the number is saved.
-Future<bool> askForPhone(BuildContext context) async {
+Future<bool> askForPhone(BuildContext context, {String why = 'We need it for delivery updates and to reach you about your order.'}) async {
   final saved = await showRcSheet<bool>(
     context,
     title: 'Add your mobile number',
-    description: 'We need it for delivery updates and to reach you about your order.',
+    description: why,
     leading: Icon(Icons.smartphone_rounded, color: context.rc.primary),
     builder: (_) => const _PhoneForm(),
   );
@@ -23,11 +23,11 @@ Future<bool> askForPhone(BuildContext context) async {
 
 /// Asks for an email address, which every order needs. It is only typed, not checked with a code.
 /// Returns true once it is saved.
-Future<bool> askForEmail(BuildContext context) async {
+Future<bool> askForEmail(BuildContext context, {String why = 'We need it with your order.'}) async {
   final saved = await showRcSheet<bool>(
     context,
     title: 'Add your email',
-    description: 'We need it with your order.',
+    description: why,
     leading: Icon(Icons.mail_outline_rounded, color: context.rc.primary),
     builder: (_) => const _EmailForm(),
   );

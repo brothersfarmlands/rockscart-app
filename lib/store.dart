@@ -73,6 +73,9 @@ class Store extends ChangeNotifier {
 
   /// The customer said their society is not on the list: they can look around but not order.
   bool areaNotListed = false;
+
+  /// What they told us about where they live, so the shop can start delivering there.
+  AreaRequest? areaRequest;
   String? selectedAddressId;
   List<Order> orders = [];
   List<PaymentMethod> payments = [];
@@ -228,6 +231,8 @@ class Store extends ChangeNotifier {
 
   void _applyPrefs(Map<String, dynamic> p) {
     societyId = p['societyId'] as String?;
+    areaRequest = AreaRequest.fromJson(p['areaRequest']);
+    if (societyId == null && areaRequest != null) areaNotListed = true;
     prefs = {for (final e in _prefFields.entries) e.key: p[e.value] as bool? ?? _defaultPrefs[e.key]!};
     final theme = p['theme'] == 'dark' ? ThemeMode.dark : ThemeMode.light;
     themeMode = theme;
@@ -242,7 +247,7 @@ class Store extends ChangeNotifier {
   Future<void> reloadCatalogue() async {
     try {
       await Catalogue.load(api);
-      notifyListeners();
+      _fitCart();
     } catch (_) {
       // Keep what we have.
     }
@@ -257,18 +262,57 @@ class Store extends ChangeNotifier {
     return 0;
   }
 
-  /// Most of one pack the cart may hold: the stock on hand, capped by the shop's per-item limit.
-  int maxQty(String productId, int variantIndex) {
+  /// Most of one pack the cart may hold: what the stock allows next to the product's other packs in the cart
+  /// (1 kg in stock is four 250 g packs, or two when a 500 g pack is in the cart), capped by the shop's per-item limit.
+  int maxQty(String productId, int variantIndex) => _maxQty(cart, productId, variantIndex);
+
+  static int _maxQty(List<CartItem> cart, String productId, int variantIndex) {
     final p = Catalogue.product(productId);
     if (p == null || variantIndex < 0 || variantIndex >= p.variants.length) return 0;
-    return min(p.variants[variantIndex].maxQuantity, shopConfig.maxQuantityPerItem);
+    final v = p.variants[variantIndex];
+    final most = min(v.maxQuantity, shopConfig.maxQuantityPerItem);
+    if (p.available == null || v.stockUsage == 0) return most;
+    var left = p.available!;
+    for (final c in cart) {
+      if (c.productId == productId && c.variantIndex != variantIndex && c.variantIndex < p.variants.length) {
+        left -= p.variants[c.variantIndex].stockUsage * c.qty;
+      }
+    }
+    return max(0, min(most, left ~/ v.stockUsage));
+  }
+
+  /// Someone else may have bought the last packs: brings the cart back to what is in stock and says so.
+  void _fitCart() {
+    final fitted = <CartItem>[];
+    final changed = <String>{};
+    for (final c in cart) {
+      final p = Catalogue.product(c.productId);
+      final qty = p == null ? c.qty : min(c.qty, _maxQty(fitted, c.productId, c.variantIndex));
+      if (qty > 0) fitted.add(c.withQty(qty));
+      if (qty < c.qty) changed.add(p!.name);
+    }
+    if (changed.isEmpty) return notifyListeners();
+    cart = fitted;
+    _changed();
+    onError?.call('${changed.join(', ')}: less in stock now, so we changed your cart');
+  }
+
+  /// Shown when the stock allows no more of a pack.
+  void sayOutOfStock(String productId, int variantIndex) {
+    final p = Catalogue.product(productId);
+    final perOrder = p != null && variantIndex < p.variants.length && maxQty(productId, variantIndex) >= shopConfig.maxQuantityPerItem;
+    onError?.call(perOrder
+        ? 'You can order up to ${shopConfig.maxQuantityPerItem} of this pack'
+        : 'Out of stock. No more ${p?.name ?? 'of this item'} left');
   }
 
   void setQty(String productId, int variantIndex, int qty) {
     bool same(CartItem c) => c.productId == productId && c.variantIndex == variantIndex;
+    final now = getQty(productId, variantIndex);
     final limit = maxQty(productId, variantIndex);
-    if (qty > limit && qty > getQty(productId, variantIndex)) {
-      onError?.call(limit == 0 ? 'This item is out of stock' : 'Only $limit of this item can be ordered');
+    if (qty > limit && qty > now) {
+      sayOutOfStock(productId, variantIndex);
+      if (limit <= now) return;
       qty = limit;
     }
     if (qty <= 0) {
@@ -401,7 +445,9 @@ class Store extends ChangeNotifier {
     _changed();
   }
 
-  void markAreaNotListed() {
+  /// Tells the shop where this customer lives. Throws [ApiException] when it is refused.
+  Future<void> requestArea(AreaRequest where) async {
+    areaRequest = AreaRequest.fromJson(await api.put('/me/area-request', where.toApi()));
     areaNotListed = true;
     _changed();
   }
@@ -563,6 +609,7 @@ class Store extends ChangeNotifier {
     couponCode = null;
     addToOrderId = null;
     _changed();
+    unawaited(reloadCatalogue()); // the packs just ordered are no longer in stock
     return placed.id;
   }
 
@@ -605,7 +652,11 @@ class Store extends ChangeNotifier {
         continue;
       }
       final i = next.indexWhere((c) => c.productId == it.productId && c.variantIndex == vi);
-      final limit = maxQty(it.productId, vi);
+      final limit = _maxQty(next, it.productId, vi);
+      if (limit == 0) {
+        skipped++;
+        continue;
+      }
       if (i >= 0) {
         next[i] = next[i].withQty(min(next[i].qty + it.qty, limit));
       } else {
@@ -716,6 +767,7 @@ class Store extends ChangeNotifier {
     addToOrderId = null;
     societyId = null;
     areaNotListed = false;
+    areaRequest = null;
     prefs = Map.of(_defaultPrefs);
     _changed();
   }

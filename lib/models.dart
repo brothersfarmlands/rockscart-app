@@ -12,7 +12,7 @@ String _plain(String? url) => url ?? '';
 List<String> _strings(Object? v) => ((v as List?) ?? const []).map((e) => '$e').toList();
 
 class Variant {
-  const Variant({required this.label, required this.price, required this.mrp, this.id = '', this.maxQuantity = 50});
+  const Variant({required this.label, required this.price, required this.mrp, this.id = '', this.maxQuantity = 50, this.stockUsage = 0});
 
   /// The variant's id on the server; orders are placed with it.
   final String id;
@@ -25,6 +25,9 @@ class Variant {
   /// Most of this pack one order may hold right now (0 = out of stock).
   final int maxQuantity;
 
+  /// How much of the product's shared stock one pack takes (0 when the server does not say).
+  final int stockUsage;
+
   bool get inStock => maxQuantity > 0;
 
   /// Whole-number discount percentage against the MRP.
@@ -36,6 +39,7 @@ class Variant {
         price: (j['pricePaise'] as num).round(),
         mrp: (j['mrpPaise'] as num).round(),
         maxQuantity: (j['maxQuantity'] as num?)?.toInt() ?? 50,
+        stockUsage: (j['stockUsage'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -58,6 +62,7 @@ class Product {
     this.subcategory = '',
     this.varietyGroup,
     this.images = const [],
+    this.available,
   });
 
   /// The product's slug ("tomato"). Screens, routes and the cart use it.
@@ -69,6 +74,9 @@ class Product {
   final List<String> images;
   final List<Variant> variants;
   final bool inStock;
+
+  /// Stock left (g, ml or pieces), shared by every pack size. Null when the server does not say.
+  final int? available;
   final List<String> tags;
   final double rating;
   final List<String> keywords;
@@ -98,7 +106,22 @@ class Product {
         rating: (j['rating'] as num?)?.toDouble() ?? 4.5,
         keywords: _strings(j['keywords']),
         varietyGroup: j['varietyGroup'] as String?,
+        available: (j['available'] as num?)?.toInt(),
       );
+}
+
+/// Where a customer lives when we do not deliver there yet.
+class AreaRequest {
+  const AreaRequest({required this.sector, required this.society, required this.city});
+  final String sector, society, city;
+
+  static AreaRequest? fromJson(Object? j) =>
+      j is Map ? AreaRequest(sector: j['sector'] as String, society: j['society'] as String, city: j['city'] as String) : null;
+
+  Map<String, dynamic> toApi() => {'sector': sector, 'society': society, 'city': city};
+
+  @override
+  String toString() => '$society, $sector, $city';
 }
 
 class Category {

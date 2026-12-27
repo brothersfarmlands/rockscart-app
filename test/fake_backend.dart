@@ -22,6 +22,29 @@ void loadCatalogueFixtures() => Catalogue.loadFromApi(
       media: (_) => '',
     );
 
+/// The catalogue with only [left] grams of one product in stock.
+void stockLeft(String slug, int left) {
+  final items = ((fixture('products') as Map)['items'] as List).cast<Map<String, dynamic>>();
+  final p = items.firstWhere((p) => p['slug'] == slug);
+  p['available'] = left;
+  p['inStock'] = left > 0;
+  for (final v in (p['variants'] as List).cast<Map<String, dynamic>>()) {
+    final parts = (v['label'] as String).split(' ');
+    final grams = int.parse(parts.first) * (parts.last == 'kg' ? 1000 : 1);
+    v['stockUsage'] = grams;
+    v['maxQuantity'] = (left ~/ grams).clamp(0, 50);
+  }
+  Catalogue.loadFromApi(
+    categories: fixture('categories') as List,
+    products: items,
+    banners: fixture('banners_home') as List,
+    dealBanners: fixture('banners_deals') as List,
+    config: (fixture('config') as Map).cast<String, dynamic>(),
+    coupons: fixture('coupons') as List,
+    media: (_) => '',
+  );
+}
+
 /// A small in-memory RocksCart API with the same routes and response shapes as the real one,
 /// for widget and store tests. Prices, delivery fee and coupons follow the fixtures.
 class FakeBackend {
@@ -254,6 +277,9 @@ class FakeBackend {
         if (body['societyId'] != null) _area(body['societyId']);
         prefs = {...prefs, ...body};
         return prefs;
+      case ('PUT', 'area-request'):
+        prefs = {...prefs, 'areaRequest': body};
+        return body;
       case ('GET', 'addresses'):
         return addresses;
       case ('POST', 'addresses'):

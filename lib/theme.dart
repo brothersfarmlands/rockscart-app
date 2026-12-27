@@ -39,6 +39,9 @@ class RcColors extends ThemeExtension<RcColors> {
   Color get surface => card;
   Color get cream => background;
 
+  /// A button that cannot be used now, such as + when the stock is used up.
+  Color get greyed => border;
+
   static const light = RcColors(
     background: Color(0xFFFAFAF2),
     foreground: Color(0xFF202820),

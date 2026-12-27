@@ -543,7 +543,16 @@ class _AddressFormState extends State<_AddressForm> {
       ]),
       const SizedBox(height: 16),
       AreaFields(societyId: _societyId, error: _errors['area'], onChanged: (id) => setState(() => _societyId = id)),
-      const SizedBox(height: 12),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          onPressed: () {
+            Navigator.pop(context);
+            navigatorKey.currentState?.pushNamed('/area?listed=no');
+          },
+          child: const Text('My sector or society is not on the list'),
+        ),
+      ),
       for (final f in _fields) ...[_field(f), const SizedBox(height: 12)],
       GestureDetector(
         behavior: HitTestBehavior.opaque,
