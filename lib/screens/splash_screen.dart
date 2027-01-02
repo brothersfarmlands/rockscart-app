@@ -11,7 +11,10 @@ import '../theme.dart';
 import '../widgets/common.dart';
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  const SplashScreen({super.key, this.next});
+
+  /// The page the website was opened on.
+  final String? next;
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -42,7 +45,10 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
         if (!Catalogue.isLoaded) Catalogue.load(store.api),
       ]).then((_) async => store.user != null || await store.restoreSession());
       if (!mounted) return;
+      final nav = Navigator.of(context);
       context.restartAt(signedIn ? '/home' : '/login');
+      final next = widget.next ?? '';
+      if (signedIn && const ['/product/', '/category/', '/track/'].any(next.startsWith)) nav.pushNamed(next);
     } on ApiException catch (e) {
       if (!mounted) return;
       final waking = e.isNetwork || e.status >= 500;

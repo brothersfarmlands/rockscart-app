@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'catalogue.dart';
 import 'router.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -60,7 +61,10 @@ class RocksCartApp extends StatelessWidget {
           onGenerateRoute: onGenerateRoute,
           // Let mouse users drag sideways lists (categories, offers) on the website.
           scrollBehavior: const MaterialScrollBehavior().copyWith(dragDevices: PointerDeviceKind.values.toSet()),
-          onGenerateInitialRoutes: (name) => [onGenerateRoute(RouteSettings(name: name))],
+          // Reloading the website on an inner page still has to load the shop and sign back in first.
+          onGenerateInitialRoutes: (name) => [
+            if (Catalogue.isLoaded) onGenerateRoute(RouteSettings(name: name)) else splashRoute(next: name),
+          ],
           // Keep layouts stable when the phone's font size is set very large.
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(

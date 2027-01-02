@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rockscart/app.dart';
+import 'package:rockscart/catalogue.dart';
 import 'package:rockscart/store.dart';
 import 'package:rockscart/widgets/product_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -345,6 +346,22 @@ void main() {
     await _open(tester, '/home', world: w);
     await _settle(tester);
     expect(find.text('Add your email'), findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('reloading the website on an inner page signs back in first', (tester) async {
+    final w = _World();
+    _phone(tester);
+    final store = w.backend.store();
+    final loaded = Catalogue.products;
+    Catalogue.products = [];
+    addTearDown(() => Catalogue.products = loaded);
+    await tester.pumpWidget(RocksCartApp(key: UniqueKey(), store: store, initialRoute: '/track/${w.active}'));
+    await tester.pump(const Duration(seconds: 2));
+    await _settle(tester);
+    await _settle(tester);
+    expect(store.user?.name, 'Asha Verma');
+    expect(find.textContaining('Imran Khan'), findsWidgets);
     await _close(tester);
   });
 

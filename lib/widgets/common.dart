@@ -397,8 +397,14 @@ class ProfileProgress extends StatelessWidget {
       ),
       Positioned(
         top: -6,
-        right: -24,
-        child: IgnorePointer(child: Pill('$pct%', background: c.sun, color: c.onSun, size: 9)),
+        right: -22,
+        child: IgnorePointer(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+            decoration: BoxDecoration(color: c.sun, borderRadius: BorderRadius.circular(99)),
+            child: Text('$pct%', style: sans(10, weight: FontWeight.w800, color: c.onSun)),
+          ),
+        ),
       ),
     ]);
   }

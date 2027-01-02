@@ -92,6 +92,12 @@ Route<dynamic> onGenerateRoute(RouteSettings settings) {
   return MaterialPageRoute<void>(settings: settings, builder: (_) => page);
 }
 
+/// The start screen, which opens [next] on top of Home when it is a page worth returning to.
+Route<dynamic> splashRoute({String? next}) => PageRouteBuilder<void>(
+      settings: const RouteSettings(name: '/'),
+      pageBuilder: (_, __, ___) => ResponsivePage(kind: PageKind.auth, child: SplashScreen(next: next)),
+    );
+
 extension RcNavigation on BuildContext {
   /// Opens a screen on top of the current one.
   void go(String route) => Navigator.of(this).pushNamed(route);
