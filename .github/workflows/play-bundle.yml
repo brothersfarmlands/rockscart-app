@@ -11,6 +11,11 @@ on:
       api_url:
         description: API address the app talks to
         default: https://api.rockscart.com
+  # Changing this file on the Play release branch builds a bundle too, because GitHub only offers the
+  # "Run workflow" button for workflows that are on the default branch.
+  push:
+    branches: [claude/project-thread-4bjc0f]
+    paths: ['.github/workflows/play-bundle.yml', 'lib/**', 'android/**', 'assets/**', 'pubspec.*']
 
 jobs:
   bundle:
@@ -42,8 +47,8 @@ jobs:
         run: |
           for try in 1 2 3; do
             flutter build appbundle --release \
-              --build-name=${{ inputs.version_name }} --build-number=$((100 + GITHUB_RUN_NUMBER)) \
-              --dart-define=API_URL=${{ inputs.api_url }} && exit 0
+              --build-name=${{ inputs.version_name || '1.0.0' }} --build-number=$((100 + GITHUB_RUN_NUMBER)) \
+              --dart-define=API_URL=${{ inputs.api_url || 'https://api.rockscart.com' }} && exit 0
             echo "Build attempt $try failed; retrying in 20 seconds"; sleep 20
           done
           exit 1
