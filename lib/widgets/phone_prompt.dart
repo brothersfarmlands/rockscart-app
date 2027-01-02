@@ -209,6 +209,8 @@ Future<bool> sendToProfileForEmail(BuildContext context) async {
         title: Text('Email is needed to order', textAlign: TextAlign.center, style: display(18, weight: FontWeight.w700, color: c.primary)),
         content: Text('Please add your email and verify it with a code before you place an order. Your cart stays as it is.', textAlign: TextAlign.center, style: sans(14, color: c.mutedForeground, height: 1.4)),
         actionsAlignment: MainAxisAlignment.center,
+        actionsOverflowAlignment: OverflowBarAlignment.center,
+        actionsOverflowDirection: VerticalDirection.up,
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: Text('Not now', style: sans(14, weight: FontWeight.w700, color: c.mutedForeground))),
           RcButton(label: 'Go to my profile', onPressed: () => Navigator.pop(dialogContext, true)),
