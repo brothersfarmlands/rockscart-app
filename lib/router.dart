@@ -60,7 +60,7 @@ Route<dynamic> onGenerateRoute(RouteSettings settings) {
     'track' => TrackScreen(id: second),
     'orders' => const OrdersScreen(),
     'deals' => const DealsScreen(),
-    'profile' => const ProfileScreen(),
+    'profile' => ProfileScreen(forOrder: uri.queryParameters['verify'] == 'email'),
     'wishlist' => const WishlistScreen(),
     'addresses' => const AddressesScreen(),
     'area' => AreaScreen(notListed: uri.queryParameters['listed'] == 'no'),

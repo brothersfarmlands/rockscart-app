@@ -49,7 +49,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     ];
     final payment = options.any((o) => o.id == _payment) ? _payment : options.firstOrNull?.id;
     final user = store.user;
-    final hasEmail = (user?.email ?? '').trim().isNotEmpty;
+    final hasEmail = !(user?.needsEmail ?? true);
+
+    Future<void> verifyEmail() async {
+      if (await sendToProfileForEmail(context)) toast('Email verified. You can place your order now.');
+    }
 
     if (lines.isEmpty && !_placing) {
       // Nothing to check out: go back to the cart.
@@ -63,6 +67,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       final adding = addOn != null;
       if (payment == null) return;
       if (!adding) {
+        if (!hasEmail) return verifyEmail();
         // An address from before we asked for the society is completed here once.
         final Address? address = store.selectedAddress;
         if (address == null || !address.canDeliver) {
@@ -72,9 +77,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         }
         if (store.user?.needsPhone ?? true) {
           if (!await askForPhone(context) || !context.mounted) return;
-        }
-        if ((store.user?.email ?? '').trim().isEmpty) {
-          if (!await askForEmail(context) || !context.mounted) return;
         }
       }
       setState(() => _placing = true);
@@ -101,6 +103,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         if (e.code.startsWith('coupon')) store.applyCoupon(null);
         if (e.code == 'phone_required' || e.code == 'email_required' || e.code.startsWith('area_')) store.refreshAccount().ignore();
         if (e.code == 'add_items_closed' || e.code == 'order_closed') store.stopAddItems();
+        if (e.code == 'email_required') {
+          verifyEmail();
+          return;
+        }
         toast(e.message);
         // Stock may have changed: fetch today's packs and limits again.
         if (const {'insufficient_stock', 'quantity_too_high', 'items_unavailable'}.contains(e.code)) {
@@ -171,8 +177,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             InfoRow(
               icon: Icons.mail_outline_rounded,
               title: 'Email',
-              text: hasEmail ? user!.email! : 'Needed for your order',
-              trailing: hasEmail ? null : RcButton(label: 'Add', size: RcButtonSize.sm, onPressed: () => askForEmail(context)),
+              text: hasEmail ? user!.email! : (user?.email ?? '').isEmpty ? 'Needed for your order' : '${user!.email!} · not verified yet',
+              trailing: hasEmail ? null : RcButton(label: 'Verify', size: RcButtonSize.sm, onPressed: verifyEmail),
             ),
           ]),
           const SizedBox(height: 24),

@@ -267,9 +267,8 @@ void main() {
     await _close(tester);
   });
 
-  testWidgets('an order needs an email and a society; an old address is completed first', (tester) async {
+  testWidgets('an order needs a society; an old address is completed first', (tester) async {
     final w = _World();
-    w.backend.profile['email'] = null;
     w.backend.addresses.clear();
     w.backend.addAddress(old: true);
     final store = await _open(tester, '/checkout', world: w, prepare: (s) => s.setQty('tomato', 1, 2));
@@ -298,15 +297,88 @@ void main() {
 
     await tester.tap(find.text('Pay and Order'));
     await _settle(tester);
+    await _settle(tester);
+    expect(find.text('Order placed!'), findsOneWidget);
+    expect(store.needsPayment(store.orders.first.id), isFalse);
+    await _close(tester);
+  });
+
+  testWidgets('the email pop-up comes back each time the app opens, until the email is verified', (tester) async {
+    final w = _World()..backend.profile.addAll({'email': null, 'emailVerified': false});
+    var store = await _open(tester, '/home', world: w);
+    await _settle(tester);
+    expect(find.text('Add your email'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await _settle(tester);
+    expect(find.text('Add your email'), findsNothing);
+    expect(find.text('Your profile is 70% complete'), findsOneWidget);
+    expect(find.text('70%'), findsNWidgets(2)); // the card and the Profile icon
+    // Moving around in the shop does not bring it back; opening the app again does.
+    Navigator.of(tester.element(find.byType(Scaffold).first)).pushNamedAndRemoveUntil('/home', (_) => false);
+    await _settle(tester);
+    expect(find.text('Add your email'), findsNothing);
+    await _close(tester);
+
+    store = await _open(tester, '/home', world: w);
+    await _settle(tester);
     expect(find.text('Add your email'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'asha@example.com');
     await tester.pump();
-    await tester.tap(find.text('Save email'));
+    await tester.tap(find.text('Send code'));
+    await _settle(tester);
+    expect(find.textContaining('Your code is 4826'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '1111');
+    await tester.pump();
+    await tester.tap(find.text('Verify email'));
+    await _settle(tester);
+    expect(find.text('That code is incorrect or has expired.'), findsOneWidget);
+    expect(store.user!.needsEmail, isTrue);
+    await tester.enterText(find.byType(TextField), '4826');
+    await tester.pump();
+    await tester.tap(find.text('Verify email'));
+    await _settle(tester);
+    expect(store.user!.email, 'asha@example.com');
+    expect(find.text('Add your email'), findsNothing);
+    expect(find.textContaining('% complete'), findsNothing);
+    await _close(tester);
+
+    await _open(tester, '/home', world: w);
+    await _settle(tester);
+    expect(find.text('Add your email'), findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('ordering without a verified email leads to the profile page, then back to checkout', (tester) async {
+    final w = _World()..backend.profile.addAll({'email': 'asha@example.com', 'emailVerified': false});
+    w.backend.showEmailCode = false;
+    final store = await _open(tester, '/checkout', world: w, prepare: (s) => s.setQty('tomato', 1, 2));
+    await _settle(tester);
+    final before = store.orders.length;
+    await tester.tap(find.text('Pay and Order'));
+    await _settle(tester);
+    expect(find.text('Email is needed to order'), findsOneWidget);
+    await tester.tap(find.text('Not now'));
+    await _settle(tester);
+    expect(find.text('Pay and Order'), findsOneWidget);
+    await tester.tap(find.text('Pay and Order'));
+    await _settle(tester);
+    await tester.tap(find.text('Go to my profile'));
+    await _settle(tester);
+    expect(find.text('Your profile is 70% complete'), findsOneWidget);
+    await tester.tap(find.text('Send code'));
+    await _settle(tester);
+    expect(find.textContaining('Your code is'), findsNothing); // real emails: the code is only in the inbox
+    await tester.enterText(find.byType(TextField), '4826');
+    await tester.pump();
+    await tester.tap(find.text('Verify email'));
+    await _settle(tester);
+    expect(find.text('Delivery address'), findsOneWidget);
+    expect(store.orders.length, before);
+    await tester.tap(find.text('Pay and Order'));
     await _settle(tester);
     await _settle(tester);
-    expect(store.user?.email, 'asha@example.com');
     expect(find.text('Order placed!'), findsOneWidget);
-    expect(store.needsPayment(store.orders.first.id), isFalse);
+    expect(store.orders.length, before + 1);
     await _close(tester);
   });
 

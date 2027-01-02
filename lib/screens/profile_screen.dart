@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../api.dart';
 import '../app.dart';
 import '../router.dart';
 import '../store.dart';
@@ -10,7 +9,10 @@ import '../widgets/common.dart';
 import '../widgets/phone_prompt.dart';
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.forOrder = false});
+
+  /// Opened from checkout to verify the email: goes back there once it is done.
+  final bool forOrder;
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +97,7 @@ class ProfileScreen extends StatelessWidget {
                   label: 'Edit profile',
                   background: c.onPrimary.withValues(alpha: 0.15),
                   color: c.onPrimary,
-                  onTap: () => _editProfile(context, store),
+                  onTap: () => editProfile(context),
                 )
               else
                 RcButton(label: 'Log in', kind: RcButtonKind.sun, size: RcButtonSize.sm, onPressed: () => context.go('/login')),
@@ -125,7 +127,9 @@ class ProfileScreen extends StatelessWidget {
           ),
         ]),
         const SizedBox(height: 64),
-        if (user != null && user.needsPhone) ...[const ProfileCompletionCard(), const SizedBox(height: 16)],
+        ProfileCompletionCard(showForm: true, onEmailDone: () {
+          if (forOrder && Navigator.of(context).canPop()) Navigator.pop(context, true);
+        }),
         group('Shopping', [
           InfoRow(
             icon: Icons.inventory_2_outlined,
@@ -185,44 +189,6 @@ class ProfileScreen extends StatelessWidget {
         Text('RocksCart v1.0.0 · Freshness at your doorstep', textAlign: TextAlign.center, style: sans(12, color: c.mutedForeground)),
         const SizedBox(height: 8),
       ]),
-    );
-  }
-
-  void _editProfile(BuildContext context, Store store) {
-    final name = TextEditingController(text: store.user?.name ?? '');
-    final email = TextEditingController(text: store.user?.email ?? '');
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        final c = dialogContext.rc;
-        return AlertDialog(
-          title: Text('Edit profile', style: display(18, weight: FontWeight.w700, color: c.primary)),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('Update how we greet you.', style: sans(14, color: c.mutedForeground)),
-              const SizedBox(height: 16),
-              RcTextField(controller: name, label: 'Full name', capitalization: TextCapitalization.words),
-              const SizedBox(height: 12),
-              RcTextField(controller: email, label: 'Email', keyboardType: TextInputType.emailAddress),
-              const SizedBox(height: 16),
-              RcButton(
-                label: 'Save',
-                expand: true,
-                onPressed: () async {
-                  if (name.text.trim().isEmpty) return;
-                  try {
-                    await store.updateUser(name: name.text.trim(), email: email.text.trim());
-                    if (dialogContext.mounted) Navigator.pop(dialogContext);
-                    toast('Profile updated');
-                  } on ApiException catch (e) {
-                    toast(e.message);
-                  }
-                },
-              ),
-            ]),
-          ),
-        );
-      },
     );
   }
 }

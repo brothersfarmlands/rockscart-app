@@ -180,6 +180,27 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The email waiting for its code, so closing the pop-up and opening the profile carries on where it was.
+  /// [devCode] is the code itself, which the server tells us only while it cannot send emails yet.
+  ({String email, String? devCode, DateTime at})? pendingEmail;
+
+  /// Sends a code to an email the customer wants to use.
+  Future<void> requestEmailCode(String email) async {
+    final r = await api.post('/me/email/code', {'email': email.trim()}) as Map;
+    pendingEmail = (email: email.trim(), devCode: r['devCode'] as String?, at: DateTime.now());
+  }
+
+  /// Saves the email with the code sent to it.
+  Future<void> verifyEmail(String email, String code) async {
+    final r = await api.put('/me/email', {'email': email.trim(), 'code': code});
+    user = AppUser.fromJson((r as Map).cast<String, dynamic>());
+    pendingEmail = null;
+    notifyListeners();
+  }
+
+  /// The "verify your email" pop-up shows each time the app is opened and after every sign-in, until it is done.
+  bool emailPromptShown = false;
+
   /// The "add your mobile number" reminder shows once each time the app is opened.
   bool phonePromptShown = false;
 
@@ -744,13 +765,12 @@ class Store extends ChangeNotifier {
     }
   }
 
-  /// Saves the name and email. Throws [ApiException] when refused (for example, an email already in use).
-  /// The phone number is the sign-in and can't be changed here.
-  Future<void> updateUser({String? name, String? email}) async {
+  /// Saves the name. Throws [ApiException] when refused.
+  /// The phone number is the sign-in and can't be changed here; the email goes through [verifyEmail].
+  Future<void> updateUser({required String name}) async {
     if (user == null) return;
     final r = await api.patch('/me', {
-      if (name != null) 'name': name.trim(),
-      if (email != null) 'email': email.trim().isEmpty ? null : email.trim(),
+      'name': name.trim(),
     });
     user = AppUser.fromJson((r as Map).cast<String, dynamic>());
     notifyListeners();
@@ -758,6 +778,8 @@ class Store extends ChangeNotifier {
 
   void _clearAccount() {
     user = null;
+    emailPromptShown = false;
+    pendingEmail = null;
     wishlist = [];
     addresses = [];
     selectedAddressId = null;

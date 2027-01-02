@@ -88,6 +88,10 @@ class FakeBackend {
 
   /// The next request is carried out, but its reply never reaches the app.
   bool loseNextReply = false;
+  /// The code "sent" to [emailCodeFor]; shown in the reply while the server has no email provider.
+  static const emailCode = '4826';
+  String? emailCodeFor;
+  bool showEmailCode = true;
   Map<String, dynamic> profile = {'id': 'u1', 'phone': '+919876543210', 'email': 'asha@example.com', 'name': 'Asha Verma', 'roles': ['customer']};
   Map<String, dynamic> prefs = {'theme': 'light', 'orderUpdates': true, 'offers': true, 'newProducts': true, 'promotions': true, 'whatsappOptIn': false, 'societyId': null};
   final List<Map<String, dynamic>> addresses = [];
@@ -269,6 +273,13 @@ class FakeBackend {
       case ('PATCH', ''):
         profile = {...profile, ...body};
         return profile;
+      case ('POST', 'email'):
+        emailCodeFor = body['email'] as String;
+        return {'sent': true, 'expiresInSeconds': 300, 'resendInSeconds': 30, if (showEmailCode) 'devCode': emailCode};
+      case ('PUT', 'email'):
+        if (body['code'] != emailCode || body['email'] != emailCodeFor) throw _Err(400, 'otp_invalid', 'That code is incorrect or has expired.');
+        profile = {...profile, 'email': body['email'], 'emailVerified': true};
+        return profile;
       case ('POST', 'live'):
         return null;
       case ('GET', 'preferences'):
@@ -403,7 +414,7 @@ class FakeBackend {
       if (_byIdempotencyKey[k] != null) return _byIdempotencyKey[k];
       _checkMethod(body);
       if (profile['phone'] == null) throw _Err(400, 'phone_required', 'Please add your mobile number before ordering.');
-      if (profile['email'] == null) throw _Err(400, 'email_required', 'Please add your email before ordering.');
+      if (profile['email'] == null || profile['emailVerified'] == false) throw _Err(400, 'email_required', 'Please verify your email before ordering.');
       final p = _price(body['items'] as List, body['couponCode'] as String?);
       final addr = addresses.firstWhere((a) => a['id'] == body['addressId'], orElse: () => throw _Err(400, 'address_invalid', 'Choose a delivery address.'));
       _area(addr['societyId']);

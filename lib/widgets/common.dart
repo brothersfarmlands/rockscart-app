@@ -373,6 +373,37 @@ class RcBottomBar extends StatelessWidget {
   }
 }
 
+/// The Profile icon; while the profile is incomplete, with a ring and the percentage.
+class ProfileProgress extends StatelessWidget {
+  const ProfileProgress({super.key, required this.icon, this.inset = 0});
+  final Widget icon;
+
+  /// How far the ring sits outside the icon.
+  final double inset;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.rc;
+    final pct = context.select<Store, int>((s) => s.user?.completionPercent ?? 100);
+    if (pct >= 100) return icon;
+    return Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+      icon,
+      Positioned(
+        left: -inset,
+        right: -inset,
+        top: -inset,
+        bottom: -inset,
+        child: IgnorePointer(child: CircularProgressIndicator(value: pct / 100, strokeWidth: 2.5, color: c.leaf, backgroundColor: c.border)),
+      ),
+      Positioned(
+        top: -6,
+        right: -24,
+        child: IgnorePointer(child: Pill('$pct%', background: c.sun, color: c.onSun, size: 9)),
+      ),
+    ]);
+  }
+}
+
 class RcBottomNav extends StatelessWidget {
   const RcBottomNav({super.key});
 
@@ -388,6 +419,7 @@ class RcBottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.rc;
     final path = Uri.parse(ModalRoute.of(context)?.settings.name ?? '/').path;
+    final pct = context.select<Store, int>((s) => s.user?.completionPercent ?? 100);
     return Container(
       decoration: BoxDecoration(color: c.surface, border: Border(top: BorderSide(color: c.border))),
       padding: EdgeInsets.only(left: 8, right: 8, bottom: MediaQuery.paddingOf(context).bottom),
@@ -399,7 +431,7 @@ class RcBottomNav extends StatelessWidget {
               return Semantics(
                 button: true,
                 selected: active,
-                label: label,
+                label: route == '/profile' && pct < 100 ? '$label, $pct% complete' : label,
                 excludeSemantics: true,
                 child: InkWell(
                   onTap: () {
@@ -415,7 +447,13 @@ class RcBottomNav extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Icon(active ? activeIcon : icon, size: 23, color: active ? c.primary : c.mutedForeground),
+                    if (route == '/profile' && pct < 100)
+                      ProfileProgress(
+                        inset: 1,
+                        icon: SizedBox(width: 23, height: 23, child: Icon(active ? activeIcon : icon, size: 16, color: active ? c.primary : c.mutedForeground)),
+                      )
+                    else
+                      Icon(active ? activeIcon : icon, size: 23, color: active ? c.primary : c.mutedForeground),
                     const SizedBox(height: 3),
                     Text(label, maxLines: 1, style: sans(11, weight: FontWeight.w600, color: active ? c.primary : c.mutedForeground)),
                     const SizedBox(height: 8),

@@ -217,8 +217,8 @@ class WebHeader extends StatelessWidget {
                   onTap: () => context.go('/alerts'),
                 ),
                 const SizedBox(width: 8),
-                CircleIconButton(icon: Icons.person_outline_rounded, label: 'Profile', onTap: () => context.goTab('/profile')),
-                const SizedBox(width: 10),
+                ProfileProgress(icon: CircleIconButton(icon: Icons.person_outline_rounded, label: 'Profile', onTap: () => context.goTab('/profile'))),
+                SizedBox(width: (store.user?.completionPercent ?? 100) < 100 ? 30 : 10),
                 Semantics(
                   button: true,
                   label: items == 0 ? 'Cart, empty' : 'Cart, $items items',
