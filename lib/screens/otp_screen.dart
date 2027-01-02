@@ -89,7 +89,7 @@ class _OtpScreenState extends State<OtpScreen> {
       if (!mounted) return;
       setState(() => _devCode = dev ?? _devCode);
       _startTimer();
-      toast('A new code has been sent');
+      if (!context.read<Store>().smsFailed) toast('A new code has been sent');
     } on ApiException catch (e) {
       if (!mounted) return;
       final wait = e.details is Map ? ((e.details as Map)['retryAfterSeconds'] as num?)?.toInt() : null;
@@ -171,7 +171,7 @@ class _OtpScreenState extends State<OtpScreen> {
         if (_error != null) Text(_error!, textAlign: TextAlign.center, style: sans(13, weight: FontWeight.w600, color: c.destructive)),
         // Keep showing the development code after a wrong try, so the customer can type it again.
         if (_devCode != null)
-          Text('Development build: your code is $_devCode', textAlign: TextAlign.center, style: sans(12, color: c.mutedForeground)),
+          Text(context.read<Store>().smsFailed ? 'The SMS could not be sent. Use this code: $_devCode' : 'Test shop: your code is $_devCode', textAlign: TextAlign.center, style: sans(12, color: c.mutedForeground)),
         const SizedBox(height: 24),
         Wrap(alignment: WrapAlignment.center, children: [
           Text("Didn't receive the code? ", style: sans(14, color: c.mutedForeground)),

@@ -88,6 +88,9 @@ class FakeBackend {
 
   /// The next request is carried out, but its reply never reaches the app.
   bool loseNextReply = false;
+  /// The test shop's SMS balance is empty or the provider is down.
+  bool smsFails = false;
+
   Map<String, dynamic> profile = {'id': 'u1', 'phone': '+919876543210', 'email': 'asha@example.com', 'name': 'Asha Verma', 'roles': ['customer']};
   Map<String, dynamic> prefs = {'theme': 'light', 'orderUpdates': true, 'offers': true, 'newProducts': true, 'promotions': true, 'whatsappOptIn': false, 'societyId': null};
   final List<Map<String, dynamic>> addresses = [];
@@ -244,7 +247,7 @@ class FakeBackend {
   Object? _auth(String action, Map<String, dynamic> body) {
     switch (action) {
       case 'otp/request':
-        return {'sent': true, 'expiresInSeconds': 300, 'resendInSeconds': 30, 'devCode': otp};
+        return {'sent': !smsFails, 'expiresInSeconds': 300, 'resendInSeconds': 30, 'devCode': otp};
       case 'otp/verify':
         if (body['code'] != otp) throw _Err(400, 'otp_invalid', 'That code is incorrect or has expired.');
         signedIn = true;

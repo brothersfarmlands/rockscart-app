@@ -145,9 +145,13 @@ class Store extends ChangeNotifier {
     }
   }
 
+  /// True when the last SMS did not go out. Only the test shop goes on then, with the code on the screen.
+  bool smsFailed = false;
+
   /// Sends the one-time code by SMS. In development the API also returns it, and so does this.
   Future<String?> requestOtp(String phone) async {
     final r = await api.post('/auth/otp/request', {'phone': localMobile(phone)}) as Map;
+    smsFailed = r['sent'] == false;
     return r['devCode'] as String?;
   }
 

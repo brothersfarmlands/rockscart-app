@@ -206,6 +206,18 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('a failed SMS on the test shop says so and shows the code', (tester) async {
+    final w = _World();
+    w.backend.smsFails = true;
+    await _open(tester, '/login', signedIn: false, world: w);
+    await tester.enterText(find.byType(TextField), '9876543210');
+    await tester.pump();
+    await tester.tap(find.text('Continue'));
+    await _settle(tester);
+    expect(find.text('The SMS could not be sent. Use this code: 1234'), findsOneWidget);
+    await _close(tester);
+  });
+
   testWidgets('WhatsApp choice on login is sent when signing in', (tester) async {
     final w = _World();
     final store = await _open(tester, '/login', signedIn: false, world: w);
