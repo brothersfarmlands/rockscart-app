@@ -420,13 +420,19 @@ void main() {
   });
 
   group('profile completion', () {
-    test('a Google account without a mobile number is 66% complete and needs a phone', () {
+    test('a Google account without a mobile number is 40% complete and needs a phone', () {
       final g = AppUser.fromJson({'id': 'a', 'name': 'Asha', 'email': 'asha@example.com', 'phone': null});
       expect(g.needsPhone, isTrue);
-      expect(g.completionPercent, 66);
+      expect(g.completionPercent, 40);
       final done = g.copyWith(phone: '98111 44455');
       expect(done.needsPhone, isFalse);
       expect(done.completionPercent, 100);
+    });
+    test('a mobile number alone is 60%, with an email 90%', () {
+      final u = AppUser.fromJson({'id': 'a', 'name': '', 'email': null, 'phone': '+919811144455'});
+      expect([u.needsEmail, u.completionPercent], [true, 60]);
+      final typed = u.copyWith(email: 'asha@example.com');
+      expect([typed.needsEmail, typed.completionPercent], [false, 90]);
     });
   });
 }

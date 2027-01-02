@@ -550,11 +550,11 @@ class AppUser {
   /// Accounts made with Google have no mobile number until the customer adds one.
   bool get needsPhone => phone.isEmpty;
 
-  /// Share of the profile filled in: name, email and mobile number count a third each.
-  int get completionPercent {
-    final done = [name.trim().isNotEmpty, (email ?? '').trim().isNotEmpty, phone.isNotEmpty].where((x) => x).length;
-    return (done * 100) ~/ 3;
-  }
+  /// Every order needs an email. Google accounts have one; others type theirs, and it is not checked.
+  bool get needsEmail => (email ?? '').trim().isEmpty;
+
+  /// Share of the profile filled in. A customer who just signed in with a mobile number starts at 60%.
+  int get completionPercent => (phone.isNotEmpty ? 60 : 0) + (needsEmail ? 0 : 30) + (name.trim().isNotEmpty ? 10 : 0);
 
   AppUser copyWith({String? name, String? phone, String? email}) =>
       AppUser(id: id, name: name ?? this.name, phone: phone ?? this.phone, email: email ?? this.email);

@@ -1,10 +1,11 @@
 {
     "name": "RocksCart",
     "short_name": "RocksCart",
+    "id": "/",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
+    "background_color": "#FAFAF2",
+    "theme_color": "#FAFAF2",
     "description": "Order fresh groceries online.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,

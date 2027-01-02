@@ -60,7 +60,7 @@ Route<dynamic> onGenerateRoute(RouteSettings settings) {
     'track' => TrackScreen(id: second),
     'orders' => const OrdersScreen(),
     'deals' => const DealsScreen(),
-    'profile' => const ProfileScreen(),
+    'profile' => ProfileScreen(forOrder: uri.queryParameters['add'] == 'email'),
     'wishlist' => const WishlistScreen(),
     'addresses' => const AddressesScreen(),
     'area' => AreaScreen(notListed: uri.queryParameters['listed'] == 'no'),
@@ -91,6 +91,12 @@ Route<dynamic> onGenerateRoute(RouteSettings settings) {
   }
   return MaterialPageRoute<void>(settings: settings, builder: (_) => page);
 }
+
+/// The start screen, which opens [next] on top of Home when it is a page worth returning to.
+Route<dynamic> splashRoute({String? next}) => PageRouteBuilder<void>(
+      settings: const RouteSettings(name: '/'),
+      pageBuilder: (_, __, ___) => ResponsivePage(kind: PageKind.auth, child: SplashScreen(next: next)),
+    );
 
 extension RcNavigation on BuildContext {
   /// Opens a screen on top of the current one.

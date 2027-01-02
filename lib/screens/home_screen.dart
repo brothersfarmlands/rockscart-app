@@ -74,7 +74,7 @@ class HomeScreen extends StatelessWidget {
       body: ListView(padding: EdgeInsets.only(top: web ? 24 : 8, bottom: web ? 32 : RcPage.cartBarSpace), children: [
         if (user != null) ...[
           const WelcomeSteps(),
-          if (user.needsPhone) ...[const ProfileCompletionCard(), const SizedBox(height: 16)],
+          const ProfileCompletionCard(),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text.rich(

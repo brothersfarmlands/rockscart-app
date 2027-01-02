@@ -22,7 +22,8 @@
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="RocksCart">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 
@@ -32,8 +33,101 @@
 
   <title>RocksCart – Fresh groceries</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    html, body { height: 100%; margin: 0; background: #FAFAF2; overscroll-behavior: none; }
+    #rc-splash { position: fixed; inset: 0; display: grid; place-items: center; background: #FAFAF2; }
+    #rc-splash img { width: 256px; max-width: 70%; }
+
+    /* Test shop on a laptop: the app inside a phone. */
+    #rc-phone { display: none; }
+    .rc-framed body { display: grid; place-items: center; background: #DDE5D8; }
+    .rc-framed #rc-phone {
+      display: block; position: relative; box-sizing: content-box; overflow: hidden;
+      width: 390px; height: min(844px, calc(100vh - 44px)); border: 10px solid #111511; border-radius: 44px; background: #FAFAF2;
+    }
+    .rc-framed #rc-screen { width: 100%; height: 100%; }
+    .rc-framed #rc-splash { position: absolute; }
+
+    /* Test shop in a phone's browser: how to install it. */
+    #rc-install {
+      position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px; box-sizing: border-box; text-align: center; background: #FAFAF2; color: #17201A; font: 17px/1.5 system-ui, sans-serif;
+    }
+    #rc-install[hidden] { display: none; }
+    #rc-install img { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 4px 16px #0002; }
+    #rc-install h1 { margin: 20px 0 4px; font-size: 26px; color: #104631; }
+    #rc-install p { margin: 0 0 20px; }
+    #rc-install ol { margin: 0 0 20px; padding-left: 24px; text-align: left; max-width: 320px; }
+    #rc-install li { margin-bottom: 10px; }
+    #rc-install button { width: 100%; max-width: 320px; min-height: 52px; border: 0; border-radius: 16px; font: inherit; font-weight: 700; }
+    #rc-install-now { background: #104631; color: #fff; }
+    #rc-install-skip { margin-top: 8px; background: none; color: #104631; }
+  </style>
 </head>
 <body>
+  <div id="rc-phone"><div id="rc-screen"></div></div>
+  <div id="rc-splash"><img src="assets/assets/brand/logo.png" alt="RocksCart"></div>
+
+  <div id="rc-install" hidden>
+    <img src="icons/apple-touch-icon.png" alt="">
+    <h1>RocksCart</h1>
+    <p>Install it to open it like an app.</p>
+    <ol id="rc-steps-ios" hidden>
+      <li>Open this page in <b>Safari</b>.</li>
+      <li>Tap <b>Share</b>. It may be inside the <b>•••</b> menu.</li>
+      <li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+      <li>Open <b>RocksCart</b> from your home screen.</li>
+    </ol>
+    <ol id="rc-steps-android" hidden>
+      <li>Open this page in <b>Chrome</b>.</li>
+      <li>Tap the <b>⋮</b> menu.</li>
+      <li>Tap <b>Add to Home screen</b>, then <b>Install</b>.</li>
+      <li>Open <b>RocksCart</b> from your home screen.</li>
+    </ol>
+    <p id="rc-installed" hidden>Installed. Open <b>RocksCart</b> from your home screen.</p>
+    <button id="rc-install-now" hidden>Install</button>
+    <button id="rc-install-skip">Continue in the browser</button>
+  </div>
+
+  <script>
+    (function () {
+      var $ = function (id) { return document.getElementById(id); };
+      window.addEventListener('flutter-first-frame', function () { $('rc-splash').remove(); });
+
+      // The rest is only for the test shop, so that it can be tried the way the phone app will be. The live shop is a normal website.
+      if (location.hostname !== 'rockscart-test-shop.onrender.com' && !/[?&]appview\b/.test(location.search)) return;
+
+      var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+      var phone = ios || /Android/.test(navigator.userAgent);
+      if (!phone) {
+        window.rcPhoneFrame = true;
+        document.documentElement.classList.add('rc-framed');
+        $('rc-phone').appendChild($('rc-splash'));
+        return;
+      }
+      if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) return; // already opened as an app
+
+      var steps = $(ios ? 'rc-steps-ios' : 'rc-steps-android');
+      steps.hidden = false;
+      $('rc-install').hidden = false;
+      $('rc-install-skip').addEventListener('click', function () { $('rc-install').remove(); });
+
+      // Chrome on Android can install with one tap.
+      var ask;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        ask = e;
+        steps.hidden = true;
+        $('rc-install-now').hidden = false;
+      });
+      $('rc-install-now').addEventListener('click', function () { if (ask) ask.prompt(); });
+      window.addEventListener('appinstalled', function () {
+        steps.hidden = true;
+        $('rc-install-now').hidden = true;
+        $('rc-installed').hidden = false;
+      });
+    })();
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

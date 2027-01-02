@@ -83,7 +83,7 @@ class _AreaScreenState extends State<AreaScreen> {
         if (!mounted) return;
         if (store.user?.needsPhone ?? false) await askForPhone(context, why: why);
         if (!mounted) return;
-        if ((store.user?.email ?? '').trim().isEmpty) await askForEmail(context, why: why);
+        if (store.user?.needsEmail ?? false) await askForEmail(context, why: why);
         if (mounted) setState(() => _sent = true);
       });
 

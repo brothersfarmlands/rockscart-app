@@ -145,9 +145,13 @@ class Store extends ChangeNotifier {
     }
   }
 
+  /// True when the last SMS did not go out. Only the test shop goes on then, with the code on the screen.
+  bool smsFailed = false;
+
   /// Sends the one-time code by SMS. In development the API also returns it, and so does this.
   Future<String?> requestOtp(String phone) async {
     final r = await api.post('/auth/otp/request', {'phone': localMobile(phone)}) as Map;
+    smsFailed = r['sent'] == false;
     return r['devCode'] as String?;
   }
 
@@ -179,6 +183,9 @@ class Store extends ChangeNotifier {
     user = AppUser.fromJson((r as Map).cast<String, dynamic>());
     notifyListeners();
   }
+
+  /// The "add your email" pop-up shows each time the app is opened and after every sign-in, until it is done.
+  bool emailPromptShown = false;
 
   /// The "add your mobile number" reminder shows once each time the app is opened.
   bool phonePromptShown = false;
@@ -744,13 +751,13 @@ class Store extends ChangeNotifier {
     }
   }
 
-  /// Saves the name and email. Throws [ApiException] when refused (for example, an email already in use).
-  /// The phone number is the sign-in and can't be changed here.
+  /// Saves the name or email. Throws [ApiException] when refused (for example, an email already in use).
+  /// The phone number is the sign-in and can't be changed here; the email is saved as typed.
   Future<void> updateUser({String? name, String? email}) async {
     if (user == null) return;
     final r = await api.patch('/me', {
       if (name != null) 'name': name.trim(),
-      if (email != null) 'email': email.trim().isEmpty ? null : email.trim(),
+      if (email != null) 'email': email.trim(),
     });
     user = AppUser.fromJson((r as Map).cast<String, dynamic>());
     notifyListeners();
@@ -758,6 +765,7 @@ class Store extends ChangeNotifier {
 
   void _clearAccount() {
     user = null;
+    emailPromptShown = false;
     wishlist = [];
     addresses = [];
     selectedAddressId = null;

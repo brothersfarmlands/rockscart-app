@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rockscart/app.dart';
+import 'package:rockscart/catalogue.dart';
 import 'package:rockscart/store.dart';
 import 'package:rockscart/widgets/product_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -205,6 +206,18 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('a failed SMS on the test shop says so and shows the code', (tester) async {
+    final w = _World();
+    w.backend.smsFails = true;
+    await _open(tester, '/login', signedIn: false, world: w);
+    await tester.enterText(find.byType(TextField), '9876543210');
+    await tester.pump();
+    await tester.tap(find.text('Continue'));
+    await _settle(tester);
+    expect(find.text('The SMS could not be sent. Use this code: 1234'), findsOneWidget);
+    await _close(tester);
+  });
+
   testWidgets('WhatsApp choice on login is sent when signing in', (tester) async {
     final w = _World();
     final store = await _open(tester, '/login', signedIn: false, world: w);
@@ -267,9 +280,8 @@ void main() {
     await _close(tester);
   });
 
-  testWidgets('an order needs an email and a society; an old address is completed first', (tester) async {
+  testWidgets('an order needs a society; an old address is completed first', (tester) async {
     final w = _World();
-    w.backend.profile['email'] = null;
     w.backend.addresses.clear();
     w.backend.addAddress(old: true);
     final store = await _open(tester, '/checkout', world: w, prepare: (s) => s.setQty('tomato', 1, 2));
@@ -298,15 +310,89 @@ void main() {
 
     await tester.tap(find.text('Pay and Order'));
     await _settle(tester);
+    await _settle(tester);
+    expect(find.text('Order placed!'), findsOneWidget);
+    expect(store.needsPayment(store.orders.first.id), isFalse);
+    await _close(tester);
+  });
+
+  testWidgets('the email pop-up comes back each time the app opens, until an email is saved', (tester) async {
+    final w = _World()..backend.profile['email'] = null;
+    var store = await _open(tester, '/home', world: w);
+    await _settle(tester);
+    expect(find.text('Add your email'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await _settle(tester);
+    expect(find.text('Add your email'), findsNothing);
+    expect(find.text('Your profile is 70% complete'), findsOneWidget);
+    expect(find.text('70%'), findsNWidgets(2)); // the card and the Profile icon
+    // Moving around in the shop does not bring it back; opening the app again does.
+    Navigator.of(tester.element(find.byType(Scaffold).first)).pushNamedAndRemoveUntil('/home', (_) => false);
+    await _settle(tester);
+    expect(find.text('Add your email'), findsNothing);
+    await _close(tester);
+
+    store = await _open(tester, '/home', world: w);
+    await _settle(tester);
     expect(find.text('Add your email'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'asha@example.com');
     await tester.pump();
     await tester.tap(find.text('Save email'));
     await _settle(tester);
+    expect(store.user!.email, 'asha@example.com');
+    expect(find.text('Add your email'), findsNothing);
+    expect(find.textContaining('% complete'), findsNothing);
+    await _close(tester);
+
+    await _open(tester, '/home', world: w);
     await _settle(tester);
-    expect(store.user?.email, 'asha@example.com');
+    expect(find.text('Add your email'), findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('reloading the website on an inner page signs back in first', (tester) async {
+    final w = _World();
+    _phone(tester);
+    final store = w.backend.store();
+    final loaded = Catalogue.products;
+    Catalogue.products = [];
+    addTearDown(() => Catalogue.products = loaded);
+    await tester.pumpWidget(RocksCartApp(key: UniqueKey(), store: store, initialRoute: '/track/${w.active}'));
+    await tester.pump(const Duration(seconds: 2));
+    await _settle(tester);
+    await _settle(tester);
+    expect(store.user?.name, 'Asha Verma');
+    expect(find.textContaining('Imran Khan'), findsWidgets);
+    await _close(tester);
+  });
+
+  testWidgets('ordering without an email leads to the profile page, then back to checkout', (tester) async {
+    final w = _World()..backend.profile['email'] = null;
+    final store = await _open(tester, '/checkout', world: w, prepare: (s) => s.setQty('tomato', 1, 2));
+    await _settle(tester);
+    final before = store.orders.length;
+    await tester.tap(find.text('Pay and Order'));
+    await _settle(tester);
+    expect(find.text('Email is needed to order'), findsOneWidget);
+    await tester.tap(find.text('Not now'));
+    await _settle(tester);
+    expect(find.text('Pay and Order'), findsOneWidget);
+    await tester.tap(find.text('Pay and Order'));
+    await _settle(tester);
+    await tester.tap(find.text('Go to my profile'));
+    await _settle(tester);
+    expect(find.text('Your profile is 70% complete'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'asha@example.com');
+    await tester.pump();
+    await tester.tap(find.text('Save email'));
+    await _settle(tester);
+    expect(find.text('Delivery address'), findsOneWidget);
+    expect(store.orders.length, before);
+    await tester.tap(find.text('Pay and Order'));
+    await _settle(tester);
+    await _settle(tester);
     expect(find.text('Order placed!'), findsOneWidget);
-    expect(store.needsPayment(store.orders.first.id), isFalse);
+    expect(store.orders.length, before + 1);
     await _close(tester);
   });
 
