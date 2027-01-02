@@ -543,31 +543,27 @@ class PaymentMethod {
 }
 
 class AppUser {
-  const AppUser({required this.name, required this.phone, this.email, this.emailVerified = false, this.id = ''});
+  const AppUser({required this.name, required this.phone, this.email, this.id = ''});
   final String id, name, phone;
   final String? email;
-
-  /// True once the customer entered the code sent to [email], or signed in with Google.
-  final bool emailVerified;
 
   /// Accounts made with Google have no mobile number until the customer adds one.
   bool get needsPhone => phone.isEmpty;
 
-  /// Every order needs a verified email.
-  bool get needsEmail => !emailVerified || (email ?? '').trim().isEmpty;
+  /// Every order needs an email. Google accounts have one; others type theirs, and it is not checked.
+  bool get needsEmail => (email ?? '').trim().isEmpty;
 
   /// Share of the profile filled in. A customer who just signed in with a mobile number starts at 60%.
   int get completionPercent => (phone.isNotEmpty ? 60 : 0) + (needsEmail ? 0 : 30) + (name.trim().isNotEmpty ? 10 : 0);
 
-  AppUser copyWith({String? name, String? phone}) =>
-      AppUser(id: id, name: name ?? this.name, phone: phone ?? this.phone, email: email, emailVerified: emailVerified);
+  AppUser copyWith({String? name, String? phone, String? email}) =>
+      AppUser(id: id, name: name ?? this.name, phone: phone ?? this.phone, email: email ?? this.email);
 
   factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
         id: j['id'] as String? ?? '',
         name: j['name'] as String? ?? '',
         phone: prettyMobile(j['phone'] as String? ?? ''),
         email: j['email'] as String?,
-        emailVerified: j['emailVerified'] as bool? ?? j['email'] != null, // older servers do not say
       );
 }
 

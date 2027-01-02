@@ -11,7 +11,7 @@ import '../widgets/phone_prompt.dart';
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key, this.forOrder = false});
 
-  /// Opened from checkout to verify the email: goes back there once it is done.
+  /// Opened from checkout to add the email: goes back there once it is done.
   final bool forOrder;
 
   @override

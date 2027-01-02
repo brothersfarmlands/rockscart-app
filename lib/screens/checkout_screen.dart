@@ -51,8 +51,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final user = store.user;
     final hasEmail = !(user?.needsEmail ?? true);
 
-    Future<void> verifyEmail() async {
-      if (await sendToProfileForEmail(context)) toast('Email verified. You can place your order now.');
+    Future<void> addEmail() async {
+      if (await sendToProfileForEmail(context)) toast('Email saved. You can place your order now.');
     }
 
     if (lines.isEmpty && !_placing) {
@@ -67,7 +67,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       final adding = addOn != null;
       if (payment == null) return;
       if (!adding) {
-        if (!hasEmail) return verifyEmail();
+        if (!hasEmail) return addEmail();
         // An address from before we asked for the society is completed here once.
         final Address? address = store.selectedAddress;
         if (address == null || !address.canDeliver) {
@@ -104,7 +104,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         if (e.code == 'phone_required' || e.code == 'email_required' || e.code.startsWith('area_')) store.refreshAccount().ignore();
         if (e.code == 'add_items_closed' || e.code == 'order_closed') store.stopAddItems();
         if (e.code == 'email_required') {
-          verifyEmail();
+          addEmail();
           return;
         }
         toast(e.message);
@@ -177,8 +177,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             InfoRow(
               icon: Icons.mail_outline_rounded,
               title: 'Email',
-              text: hasEmail ? user!.email! : (user?.email ?? '').isEmpty ? 'Needed for your order' : '${user!.email!} · not verified yet',
-              trailing: hasEmail ? null : RcButton(label: 'Verify', size: RcButtonSize.sm, onPressed: verifyEmail),
+              text: hasEmail ? user!.email! : 'Needed for your order',
+              trailing: hasEmail ? null : RcButton(label: 'Add', size: RcButtonSize.sm, onPressed: addEmail),
             ),
           ]),
           const SizedBox(height: 24),
