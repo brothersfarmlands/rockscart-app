@@ -25,7 +25,7 @@ Future<bool> askForPhone(BuildContext context, {String why = 'We need it for del
 }
 
 /// The email pop-up: type an email, then the code sent to it. Returns true once the email is verified.
-Future<bool> askForEmail(BuildContext context, {String title = 'Add your email', String why = 'You need a verified email to place orders. We send your order details there.'}) async {
+Future<bool> askForEmail(BuildContext context, {String title = 'Add your email', String why = 'Please verify your email. You need it to place orders.'}) async {
   final saved = await showDialog<bool>(
     context: context,
     builder: (dialogContext) {
